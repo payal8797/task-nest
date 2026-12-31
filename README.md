@@ -29,7 +29,7 @@
 - Admins invite people with a link, manage roles and delete projects.  
 
 ### 🗓️ **Task Views**  
-- **Home**: Your late, due and started tasks, and how each project is going.  
+- **Dashboard** (click TaskNest at the top): Your late, due and started tasks, and how each project is going.  
 - **Search** (⌘K or Ctrl K) finds tasks and projects in all of your teams.  
 - Every view is a drag-and-drop board with search, filters and sorting.  
 - Each task has its own page and a short ID such as `WEBS-42`.  

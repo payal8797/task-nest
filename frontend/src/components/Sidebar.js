@@ -14,7 +14,6 @@ import useIsDesktop from './useIsDesktop';
 import ProjectModal from './ProjectModal';
 
 const PAGES = [
-    { to: '/', label: 'Home', icon: <Icons.HomeOutlined /> },
     { to: '/my-tasks', label: 'My tasks', icon: <Icons.UserOutlined /> },
     { to: '/all-tasks', label: 'All tasks', icon: <Icons.UnorderedListOutlined /> },
 ];
@@ -105,7 +104,7 @@ const Sidebar = ({ onSearch }) => {
         <div className="sidebar">
             <div className="sidebar-top">
                 <div className="sidebar-brand">
-                    <Link to="/" className="brand"><Logo />TaskNest</Link>
+                    <Link to="/" className="brand" title="Go to your dashboard"><Logo />TaskNest</Link>
                     {/* On small screens the bell is in the top bar, always in view */}
                     {isDesktop && <NotificationBell placement="bottomLeft" />}
                 </div>
