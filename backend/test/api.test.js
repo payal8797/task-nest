@@ -493,6 +493,48 @@ test('blockers: within the team, never in a loop, and lifted when finished or de
     assert.deepEqual(activity.map((x) => [x.field, x.from, x.to]), [['blockedBy', null, `${b.key} B`]]);
 });
 
+test('notifications can be marked unread, cleared and brought back, one at a time', async () => {
+    const [ann, bob] = [await person('c-ann'), await person('c-bob')];
+    await join(ann, bob);
+    const project = await addProject(ann, 'Clear');
+    const yesterday = new Date(Date.now() - 24 * 3600e3).toISOString();
+    const task = await addTask(ann, project, { name: 'T', assignee: bob.id, dueDate: yesterday });
+    await ann.call('POST', `/tasks/${task._id}/comments`, { body: doc(text('word '.repeat(60))) });
+    const post = (who, path, body) => who.call('POST', `/notifications/${path}`, body);
+    const find = async (type) => (await inbox(bob)).items.find((n) => n.type === type);
+    const types = async () => (await inbox(bob)).items.map((n) => n.type).sort();
+
+    const comment = await find('commented');
+    assert.ok(comment.excerpt.startsWith('word word') && comment.excerpt.endsWith('…') && comment.excerpt.length <= 161);
+    assert.equal(typeof comment.comment, 'string'); // Only the ID, not the whole comment
+
+    await post(bob, 'read', { id: comment._id });
+    assert.equal((await inbox(bob)).unread, 2);
+    await post(ann, 'read', { id: comment._id, unread: true }); // Not hers
+    assert.equal((await inbox(bob)).unread, 2);
+    await post(bob, 'read', { id: comment._id, unread: true });
+    assert.equal((await inbox(bob)).unread, 3);
+
+    // A cleared reminder doesn't come back by itself, and an unread one stops counting
+    const due = await find('due');
+    assert.deepEqual((await post(ann, 'clear', { id: due._id })).body.ids, []);
+    assert.deepEqual((await post(bob, 'clear', { id: due._id })).body.ids, [due._id]);
+    assert.deepEqual(await types(), ['assigned', 'commented']);
+    assert.equal((await inbox(bob)).unread, 2);
+
+    await post(bob, 'read', { id: comment._id });
+    const { ids } = (await post(bob, 'clear', { read: true })).body;
+    assert.deepEqual(ids, [comment._id]);
+    assert.deepEqual(await types(), ['assigned']);
+    await post(ann, 'restore', { ids });
+    assert.deepEqual(await types(), ['assigned']);
+    await post(bob, 'restore', { ids: [...ids, due._id] });
+    assert.deepEqual(await types(), ['assigned', 'commented', 'due']);
+    for (const [path, body] of [['clear', {}], ['restore', {}], ['read', { all: true, unread: true }]]) {
+        assert.equal((await post(bob, path, body)).status, 400);
+    }
+});
+
 test('due reminders appear once, and go away when no longer true', async () => {
     const ann = await person('due');
     const project = await addProject(ann, 'Due');

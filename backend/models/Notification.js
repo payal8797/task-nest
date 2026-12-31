@@ -12,6 +12,8 @@ const NotificationSchema = new mongoose.Schema(
         // Set on "due" ones, so that each date reminds a person only once
         dueKey: { type: String, unique: true, sparse: true },
         readAt: { type: Date, default: null },
+        // Cleared ones are hidden, not deleted: a due date reminder would come straight back
+        clearedAt: { type: Date, default: null },
     },
     { timestamps: { createdAt: true, updatedAt: false } }
 );

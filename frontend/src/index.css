@@ -104,24 +104,56 @@ button:focus-visible {
 
 .sidebar-brand { display: flex; align-items: center; justify-content: space-between; }
 .topbar .bell { margin-left: auto; }
-.bell.ant-btn { position: relative; font-size: 17px; }
+.bell.ant-btn { position: relative; width: 32px; padding: 0; font-size: 17px; } /* Same width with and without a count */
 .bell-count {
   position: absolute; top: 0; right: -3px; min-width: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px;
   color: #fff; background: var(--rust); font-size: 11px; line-height: 17px; font-weight: 600; text-align: center;
 }
-.notifications { width: min(380px, calc(100vw - 24px)); }
-.notifications header { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); }
-.notifications h2 { font-size: 15px; font-weight: 650; }
-.notifications ol { max-height: min(460px, 65vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; }
-.notifications a { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 8px; color: var(--muted); }
-.notifications a:hover { background: var(--column); }
-.notifications a.unread { color: var(--ink); }
+.notifications { width: min(420px, calc(100vw - 24px)); outline: none; }
+.notifications header, .notifications footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 0 12px 0 16px; }
+.notifications footer { min-height: 44px; padding: 0 9px; border-top: 1px solid var(--line); }
+.notifications footer [role='status'] { padding-left: 7px; color: var(--muted); }
+.notifications h2 { font-size: 16px; font-weight: 650; }
+.notification-tabs { display: flex; padding: 2px; border-radius: 8px; background: var(--column); }
+.notification-tabs button { padding: 3px 12px; border: 0; border-radius: 6px; color: var(--muted); background: none; font: inherit; font-size: 13px; cursor: pointer; }
+.notification-tabs button[aria-pressed='true'] { color: var(--ink); background: #fff; font-weight: 600; box-shadow: 0 1px 3px rgb(22 41 43 / 14%); }
+.notifications ol { max-height: min(480px, 60vh); margin: 0; padding: 0 8px 8px; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.notification-group { padding: 10px 8px 4px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+
+.notifications li:not(.notification-group) { position: relative; display: flex; align-items: flex-start; margin-top: 2px; border-radius: 10px; color: var(--muted); }
+.notifications li:not(.notification-group):hover { background: var(--column); }
+.notifications li.unread { color: var(--ink); background: #eef7f6; }
+.notifications li.unread:hover { background: var(--egg-soft); }
+.notifications li.unread::before { content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--teal); }
+.notifications a { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 10px 4px 10px 12px; border-radius: 10px; color: inherit; }
 .notifications a strong { font-weight: 600; }
-.notifications .due-icon { display: grid; place-items: center; flex: none; width: 24px; height: 28px; color: var(--rust); font-size: 18px; }
 .notification-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.notification-text small { display: block; margin-top: 1px; color: var(--muted); font-size: 12.5px; }
-.unread-dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--teal); }
-.notifications > p { padding: 28px 24px; text-align: center; color: var(--muted); }
+.notification-text q {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  margin-top: 3px; padding-left: 8px; border-left: 2px solid var(--egg); color: var(--muted); font-size: 13px; quotes: none;
+}
+.notification-text small { display: block; margin-top: 3px; color: var(--muted); font-size: 12.5px; }
+
+.notification-person { position: relative; flex: none; }
+.notification-person .person, .due-egg { width: 30px; height: 35px; font-size: 13px; }
+.type-badge {
+  position: absolute; right: -5px; bottom: -3px; display: grid; place-items: center; width: 17px; height: 17px; box-sizing: border-box;
+  border: 2px solid #fff; border-radius: 50%; color: #fff; background: var(--teal); font-size: 9px; line-height: 1; font-weight: 700;
+}
+.type-mentioned { background: var(--amber); }
+.type-commented { background: var(--muted); }
+.due-egg { display: grid; place-items: center; flex: none; border-radius: var(--egg-shape); color: var(--teal); background: var(--egg-soft); font-size: 16px; }
+.due-egg.late { color: var(--rust); background: #f8e1da; }
+
+.notification-actions { flex: none; display: flex; padding: 8px 6px 0 0; }
+.notification-actions .ant-btn { color: var(--muted); }
+.notification-actions .ant-btn:hover { color: var(--ink); }
+@media (hover: none) { .notification-actions { padding: 2px 2px 0 0; } .notification-actions .ant-btn { width: 36px; height: 36px; } }
+.read-dot { display: block; width: 8px; height: 8px; box-sizing: border-box; margin: auto; border: 1.5px solid currentColor; border-radius: 50%; }
+
+.notifications-empty { display: grid; justify-items: center; gap: 2px; padding: 20px 32px 32px; text-align: center; }
+.notifications-empty .eggs { width: 130px; margin-bottom: 12px; }
+.notifications-empty p { color: var(--muted); }
 
 /* ---------- Small pieces ---------- */
 

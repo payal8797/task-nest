@@ -1,18 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { fetchNotifications, markNotificationsRead } from '../api/notificationAPI';
+import { clearNotifications, fetchNotifications, markNotificationsRead, restoreNotifications } from '../api/notificationAPI';
 
 const POLL_MS = 30 * 1000;
 
 const NotificationsContext = createContext(null);
 
-// { items, unread, markRead(which) }, for all of your teams
+// { items, unread, markRead(which), markUnread(id), clear(which), restore(ids) }, for all of your teams
 export const useNotifications = () => useContext(NotificationsContext);
 
 export const NotificationsProvider = ({ children }) => {
     const [state, setState] = useState({ items: [], unread: 0 });
     const lastRequest = useRef(0);
+    const saving = useRef(0); // How many changes are on their way to the server
 
     const refresh = useCallback(async () => {
+        if (saving.current) return; // The last one to finish refreshes
         const request = ++lastRequest.current;
         try {
             const result = await fetchNotifications();
@@ -40,20 +42,44 @@ export const NotificationsProvider = ({ children }) => {
         return () => { document.title = 'TaskNest'; };
     }, [state.unread]);
 
-    const markRead = useCallback(async (which) => {
+    // Shows a change right away with update(items), then saves it. Resolves to the server's
+    // answer, or null if it failed, in which case the refresh shows how things really are.
+    const change = useCallback(async (update, save) => {
         lastRequest.current++; // Any answer on its way is now out of date
-        const isIncluded = (n) => !n.readAt && (which.all || n._id === which.id || n.task._id === which.task);
-        setState(({ items, unread }) => ({
-            items: items.map((n) => (isIncluded(n) ? { ...n, readAt: new Date().toISOString() } : n)),
-            unread: which.all ? 0 : Math.max(0, unread - items.filter(isIncluded).length),
-        }));
+        saving.current++;
+        setState(({ items, unread }) => {
+            const next = update(items);
+            const count = (list) => list.filter((n) => !n.readAt).length;
+            // unread can include some that are too old to be in the list
+            return { items: next, unread: Math.max(0, unread + count(next) - count(items)) };
+        });
         try {
-            await markNotificationsRead(which);
+            return await save();
         } catch {
-            // The refresh below shows them as unread again
+            return null;
+        } finally {
+            saving.current--;
+            refresh();
         }
-        refresh();
     }, [refresh]);
 
-    return <NotificationsContext.Provider value={{ ...state, markRead }}>{children}</NotificationsContext.Provider>;
+    const markRead = useCallback((which) => {
+        const isIncluded = (n) => !n.readAt && (which.all || n._id === which.id || n.task._id === which.task);
+        const readAt = new Date().toISOString();
+        return change((items) => items.map((n) => (isIncluded(n) ? { ...n, readAt } : n)), () => markNotificationsRead(which));
+    }, [change]);
+
+    const markUnread = useCallback((id) => change(
+        (items) => items.map((n) => (n._id === id ? { ...n, readAt: null } : n)),
+        () => markNotificationsRead({ id, unread: true })
+    ), [change]);
+
+    const clear = useCallback((which) => change(
+        (items) => items.filter((n) => (which.id ? n._id !== which.id : !n.readAt)),
+        () => clearNotifications(which)
+    ), [change]);
+
+    const restore = useCallback((ids) => change((items) => items, () => restoreNotifications(ids)), [change]);
+
+    return <NotificationsContext.Provider value={{ ...state, markRead, markUnread, clear, restore }}>{children}</NotificationsContext.Provider>;
 };
