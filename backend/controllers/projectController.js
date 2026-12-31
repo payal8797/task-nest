@@ -1,87 +1,88 @@
 const Project = require('../models/Project');
+const Task = require('../models/Task');
+const handleError = require('../utils/handleError');
+const { generateProjectKey } = require('../utils/keys');
+const { findTeam, isAdmin, teamIdsInScope, findProject } = require('../utils/access');
+
+// All routes require login and only reach projects in the user's own teams
 
 // @desc    Create a new project
 // @route   POST /api/projects
-// @access  Public
 const createProject = async (req, res) => {
     try {
         const { name, description, icon, fav } = req.body;
+        const team = findTeam(req, req.body.team);
+        if (!team) return res.status(400).json({ message: 'A valid team is required' });
 
         const project = await Project.create({
             name,
             description,
             icon,
             fav,
+            team: team._id,
+            key: await generateProjectKey(name),
         });
-
         res.status(201).json(project);
     } catch (error) {
-        res.status(400).json({ message: error.message });
+        handleError(res, error);
     }
 };
 
-// @desc    Get all projects
+// @desc    Get projects, optionally for one team (?team=)
 // @route   GET /api/projects
-// @access  Public
 const getProjects = async (req, res) => {
     try {
-        const projects = await Project.find();
-        res.status(200).json(projects);
+        res.json(await Project.find({ team: { $in: teamIdsInScope(req) } }));
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        handleError(res, error);
     }
 };
 
 // @desc    Get a single project by ID
 // @route   GET /api/projects/:id
-// @access  Public
 const getProjectById = async (req, res) => {
     try {
-        const project = await Project.findById(req.params.id);
-        if (!project) {
-            return res.status(404).json({ message: 'Project not found' });
-        }
-        res.status(200).json(project);
+        const project = await findProject(req, req.params.id);
+        if (!project) return res.status(404).json({ message: 'Project not found' });
+        res.json(project);
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        handleError(res, error);
     }
 };
 
 // @desc    Update a project
 // @route   PUT /api/projects/:id
-// @access  Public
 const updateProject = async (req, res) => {
     try {
-        const { name, description, icon, fav } = req.body;
+        const project = await findProject(req, req.params.id);
+        if (!project) return res.status(404).json({ message: 'Project not found' });
 
-        const project = await Project.findByIdAndUpdate(
-            req.params.id,
-            { name, description, icon, fav },
-            { new: true, runValidators: true }
-        );
-
-        if (!project) {
-            return res.status(404).json({ message: 'Project not found' });
+        for (const field of ['name', 'description', 'icon', 'fav']) {
+            if (req.body[field] !== undefined) project[field] = req.body[field];
         }
-
-        res.status(200).json(project);
+        await project.save();
+        res.json(project);
     } catch (error) {
-        res.status(400).json({ message: error.message });
+        handleError(res, error);
     }
 };
 
-// @desc    Delete a project
+// @desc    Delete a project and all of its tasks (team admins only)
 // @route   DELETE /api/projects/:id
-// @access  Public
 const deleteProject = async (req, res) => {
     try {
-        const project = await Project.findByIdAndDelete(req.params.id);
-        if (!project) {
-            return res.status(404).json({ message: 'Project not found' });
+        const project = await findProject(req, req.params.id);
+        if (!project) return res.status(404).json({ message: 'Project not found' });
+        if (!isAdmin(req, findTeam(req, project.team))) {
+            return res.status(403).json({ message: 'Only team admins can delete projects' });
         }
-        res.status(200).json({ message: 'Project deleted successfully' });
+
+        // Tasks go first: if this fails midway, the project is still there to retry
+        await Task.deleteMany({ project: project._id });
+        await project.deleteOne();
+        res.json({ message: 'Project deleted successfully' });
     } catch (error) {
-        res.status(500).json({ message: error.message });
+        handleError(res, error);
     }
 };
 

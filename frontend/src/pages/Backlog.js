@@ -1,33 +1,12 @@
-import React, {useEffect, useState} from 'react';
-import { message } from 'antd';
-import { fetchBacklogTasks } from '../api/taskAPI';
-import ViewTasks from '../components/ViewTasks';
+import React from 'react';
+import TaskView from './TaskView';
 
-const Backlog = () => {
-    const [tasks, setTasks] = useState([])
-    const fetchTasks = async () => {
-        try {
-            const response = await fetchBacklogTasks();
-            setTasks(response);
-        } catch (error) {
-            console.error(error);
-            message.error('Failed to load projects');
-        }
-    };
-
-    
-    useEffect(() => {
-        fetchTasks();
-    }, []);
-    
-    return (
-        <ViewTasks 
-            heading="Backlog Tasks: Catch Up and Clear the Deck"
-            description="Here are the tasks that have slipped through the cracks. Let’s take charge, revisit, and complete these tasks to keep your projects on track and stress-free!"
-            tasks={tasks}
-            type='backlog'
-            />
-    );
-};
+const Backlog = () => (
+    <TaskView
+        view="backlog"
+        heading="Backlog Tasks: Catch Up and Clear the Deck"
+        description="Here are the tasks that have slipped through the cracks. Let’s take charge, revisit, and complete these tasks to keep your projects on track and stress-free!"
+    />
+);
 
 export default Backlog;

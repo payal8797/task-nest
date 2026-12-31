@@ -1,83 +1,12 @@
-import axios from 'axios';
+import client from './client';
 
-const API_URL = process.env.REACT_APP_API_URL;  
+export const fetchTasksByProject = (projectId) => client.get(`/tasks/project/${projectId}`);
 
-// Fetch tasks linked to a specific project
-export const fetchTasksByProject = async (projectId) => {
-    try {
-        const response = await axios.get(`${API_URL}/tasks/project/${projectId}`);
-        return response.data;
-    } catch (error) {
-        throw new Error('Failed to load tasks for the project');
-    }
-};
+// view: 'due-today', 'upcoming', 'backlog', 'mine' or 'all-tasks'
+export const fetchTaskView = (view, teamId) => client.get(`/tasks/${view}`, { params: { team: teamId } });
 
-// Create a new task
-export const createTask = async (taskData) => {
-    try {
-        const response = await axios.post(`${API_URL}/tasks`, taskData);
-        return response.data;
-    } catch (error) {
-        throw new Error('Failed to create task');
-    }
-};
-
-// Update a task by ID
-export const updateTask = async (taskId, taskData) => {
-    try {
-        const response = await axios.put(`${API_URL}/tasks/${taskId}`, taskData);
-        return response.data;
-    } catch (error) {
-        throw new Error('Failed to update task');
-    }
-};
-
-// Delete a task by ID
-export const deleteTask = async (taskId) => {
-    try {
-        await axios.delete(`${API_URL}/tasks/${taskId}`);
-    } catch (error) {
-        throw new Error('Failed to delete task');
-    }
-};
-
-// Fetch due-today Tasks
-export const fetchDueTodayTasks = async () => {
-    try {
-        const response = await axios.get(`${API_URL}/tasks/due-today`);
-        return response.data;
-    } catch (error) {
-        throw new Error('Failed to load tasks due-today');
-    }
-};
-
-// Fetch upcoming Tasks
-export const fetchUpcomingTasks = async () => {
-    try {
-        const response = await axios.get(`${API_URL}/tasks/upcoming`);
-        return response.data;
-    } catch (error) {
-        throw new Error('Failed to load upcoming tasks');
-    }
-};
-
-// Fetch Backlog Tasks
-export const fetchBacklogTasks = async () => {
-    try {
-        const response = await axios.get(`${API_URL}/tasks/backlog`);
-        return response.data;
-    } catch (error) {
-        throw new Error('Failed to load backlog tasks');
-    }
-};
-
-// Fetch all Tasks
-export const fetchAllTasks = async () => {
-    try {
-        const response = await axios.get(`${API_URL}/tasks/all-tasks`);
-        return response.data;
-    } catch (error) {
-        throw new Error('Failed to load backlog tasks');
-    }
-};
-
+// Accepts a short ID ("WEBS-42") or a database ID
+export const fetchTask = (taskId) => client.get(`/tasks/${encodeURIComponent(taskId)}`);
+export const createTask = (taskData) => client.post('/tasks', taskData);
+export const updateTask = (taskId, taskData) => client.put(`/tasks/${taskId}`, taskData);
+export const deleteTask = (taskId) => client.delete(`/tasks/${taskId}`);

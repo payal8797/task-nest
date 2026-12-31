@@ -1,0 +1,30 @@
+const mongoose = require('mongoose');
+
+const MemberSchema = new mongoose.Schema(
+    {
+        user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        role: { type: String, enum: ['admin', 'member'], default: 'member', required: true },
+    },
+    { _id: false }
+);
+
+const TeamSchema = new mongoose.Schema(
+    {
+        name: { type: String, required: [true, 'Team name is required'], trim: true },
+        members: [MemberSchema],
+        // One active invite link per team; creating a new one replaces the old one
+        inviteToken: { type: String, unique: true, sparse: true, select: false },
+        inviteExpiresAt: { type: Date, select: false },
+    },
+    // optimisticConcurrency stops two simultaneous edits from removing the last admin
+    { timestamps: true, optimisticConcurrency: true }
+);
+
+TeamSchema.index({ 'members.user': 1 });
+
+TeamSchema.methods.roleOf = function (userId) {
+    const member = this.members.find((m) => m.user.equals(userId));
+    return member ? member.role : null;
+};
+
+module.exports = mongoose.model('Team', TeamSchema);
