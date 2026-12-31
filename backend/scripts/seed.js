@@ -22,6 +22,26 @@ const { DEFAULT_STATUSES } = require('../utils/statuses');
 dotenv.config({ path: ['.env.local', '.env'].map((f) => path.join(__dirname, '..', f)) });
 
 const DEMO_ID = /^demo-/;
+// Demo labels are found again by their keys: [key, name, colour, tasks that have it]
+const LABELS = [
+    ['demo-design', 'Design', 'indigo', ['Pick typefaces and colours', 'Design the pricing page', 'Check colour contrast']],
+    ['demo-content', 'Content', 'yellow', ['Write homepage copy', 'Write the app store description', 'Collect ideas for the blog']],
+    ['demo-customer', 'Customer request', 'pink', ['Export fails for files over 10 MB', 'Search ignores accented letters', 'Add offline mode']],
+    ['demo-performance', 'Performance', 'green', ['Compress hero images', 'Fix slow start on older phones']],
+];
+// Task: [[subtask, status, assignee]]
+const SUBTASKS = {
+    'Fix slow start on older phones': [
+        ['Measure what takes longest', 'done', 'me'],
+        ['Load the task list later', 'inprogress', 'omar'],
+        ['Shrink the start-up images', 'todo', null],
+    ],
+};
+// Task: tasks it waits for
+const BLOCKERS = {
+    'Submit for app review': ['Fix slow start on older phones', 'Write the app store description'],
+    'Plan launch announcement': ['Write homepage copy'],
+};
 const PEOPLE = { maya: 'Maya Chen', omar: 'Omar Haddad', lena: 'Lena Fischer', ravi: 'Ravi Patel' };
 
 // Tasks: [name, status, priority, due in days (null: no date), assignee ('me', a teammate or null), description]
@@ -118,6 +138,8 @@ const clean = async () => {
     // Your own projects and tasks stay, but can't refer to demo people any more
     await Task.updateMany({ assignee: { $in: people } }, { assignee: null });
     await Team.updateMany({}, { $pull: { members: { user: { $in: people } } } });
+    await Team.collection.updateMany({}, { $pull: { labels: { key: DEMO_ID } } });
+    await Task.collection.updateMany({ labels: DEMO_ID }, { $pull: { labels: DEMO_ID } });
     // Keep the demo team if you added your own projects to it
     const inUse = await Project.distinct('team', { team: { $in: teams } });
     await Team.deleteMany({ _id: { $in: teams, $nin: inUse } });
@@ -200,6 +222,39 @@ const addConversations = async (team, people, me) => {
     }
 };
 
+const addLabelsAndLinks = async (team, people) => {
+    const projectIds = await demoIds(Project);
+    const inDemo = { project: { $in: projectIds } };
+    const taskCalled = (name) => Task.findOne({ ...inDemo, name });
+
+    for (const [key, name, color, taskNames] of LABELS) {
+        // Use your own label if you already have one by this name
+        const own = team.labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
+        if (!own) team.labels.push({ key, name, color });
+        await Task.updateMany({ ...inDemo, name: { $in: taskNames } }, { $push: { labels: own?.key ?? key } });
+    }
+    await team.save();
+
+    for (const [parentName, subtasks] of Object.entries(SUBTASKS)) {
+        const parent = await taskCalled(parentName);
+        for (const [name, status, assignee] of subtasks) {
+            await Task.create({
+                name,
+                status: statusFor(team, status),
+                assignee: assignee ? people[assignee] : null,
+                createdBy: people.me,
+                parent: parent._id,
+                project: parent.project,
+                key: await nextTaskKey(parent.project),
+            });
+        }
+    }
+    for (const [name, blockers] of Object.entries(BLOCKERS)) {
+        const blockedBy = await Task.distinct('_id', { ...inDemo, name: { $in: blockers } });
+        await Task.updateOne({ ...inDemo, name }, { blockedBy });
+    }
+};
+
 const seed = async (email) => {
     const me = await findMe(email);
     await clean();
@@ -228,6 +283,7 @@ const seed = async (email) => {
 
     const mine = await addProjects(MY_PROJECTS, myTeam, people);
     const other = await addProjects(OTHER_PROJECTS, otherTeam, people);
+    await addLabelsAndLinks(myTeam, people);
     await addConversations(myTeam, people, me);
     console.log(`"${myTeam.name}": ${MY_PROJECTS.length} projects, ${mine} tasks`);
     console.log(`"${otherTeam.name}": ${OTHER_PROJECTS.length} project, ${other} tasks`);

@@ -1,9 +1,10 @@
 import React from 'react';
 import { DatePicker, Form, Input, Select } from 'antd';
+import LabelSelect from './LabelSelect';
 import { assigneeProps, priorityOptions, statusOptions } from './TaskProperties';
 
 // Form fields of the "Add task" dialog
-const TaskFields = ({ members, statuses }) => (
+const TaskFields = ({ members, team }) => (
     <>
         <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Give the task a name' }]}>
             <Input />
@@ -13,7 +14,7 @@ const TaskFields = ({ members, statuses }) => (
         </Form.Item>
         <div className="task-properties">
             <Form.Item name="status" label="Status">
-                <Select options={statusOptions(statuses)} />
+                <Select options={statusOptions(team.statuses)} />
             </Form.Item>
             <Form.Item name="priority" label="Priority">
                 <Select options={priorityOptions} />
@@ -25,6 +26,9 @@ const TaskFields = ({ members, statuses }) => (
                 <DatePicker format="D MMM YYYY" placeholder="No date" style={{ width: '100%' }} />
             </Form.Item>
         </div>
+        <Form.Item name="labels" label="Labels">
+            <LabelSelect team={team} />
+        </Form.Item>
     </>
 );
 

@@ -24,6 +24,11 @@ export const PRIORITIES = [
     { value: 'high', label: 'High' },
 ];
 
+export const deleteWarning = (subtaskCount) => {
+    const subtasks = subtaskCount ? `${subtaskCount} ${subtaskCount === 1 ? 'subtask' : 'subtasks'}, ` : '';
+    return `Its ${subtasks}comments and images will be deleted too. This cannot be undone.`;
+};
+
 export const memberOptions = (members) => members.map((m) => ({ value: m._id, label: m.name, person: m }));
 
 export const formatDate = (date) =>

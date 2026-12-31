@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { LABEL_COLORS } = require('../utils/labels');
 const { CATEGORIES, DEFAULT_STATUSES } = require('../utils/statuses');
 
 const MemberSchema = new mongoose.Schema(
@@ -18,12 +19,22 @@ const StatusSchema = new mongoose.Schema(
     { _id: false }
 );
 
+const LabelSchema = new mongoose.Schema(
+    {
+        key: { type: String, required: true }, // Stored on tasks; never changes
+        name: { type: String, required: true },
+        color: { type: String, enum: LABEL_COLORS, required: true },
+    },
+    { _id: false }
+);
+
 const TeamSchema = new mongoose.Schema(
     {
         name: { type: String, required: [true, 'Team name is required'], trim: true },
         members: [MemberSchema],
         // Board columns, in order
         statuses: { type: [StatusSchema], default: () => DEFAULT_STATUSES },
+        labels: [LabelSchema],
         // One active invite link per team; creating a new one replaces the old one
         inviteToken: { type: String, unique: true, sparse: true, select: false },
         inviteExpiresAt: { type: Date, select: false },

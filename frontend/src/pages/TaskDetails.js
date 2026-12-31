@@ -6,9 +6,10 @@ import { fetchTimeline } from '../api/discussionAPI';
 import { deleteTask, fetchTask, updateTask } from '../api/taskAPI';
 import { fetchTeam } from '../api/teamAPI';
 import { RichEditor, RichView, textToDoc } from '../components/RichText';
+import TaskLinks from '../components/TaskLinks';
 import TaskProperties from '../components/TaskProperties';
 import Timeline from '../components/Timeline';
-import { withStatus } from '../components/taskOptions';
+import { deleteWarning, withStatus } from '../components/taskOptions';
 import { useApp } from '../context/AppContext';
 import { useNotifications } from '../context/Notifications';
 import { useTeamData } from '../context/TeamData';
@@ -120,6 +121,15 @@ const TaskDetails = () => {
         setTimeline(history);
     }, [taskId]);
 
+    // After a change to one of its subtasks
+    const reloadTask = async () => {
+        const saveNumber = lastSave.current;
+        const details = await fetchTask(taskId);
+        if (saveNumber === lastSave.current) setTask(details); // Otherwise a save answers with newer details
+        refreshOverdue();
+        reloadTimeline().catch(() => {});
+    };
+
     // Pick up teammates' comments when coming back to this tab
     useEffect(() => {
         if (!taskId) return undefined;
@@ -176,14 +186,14 @@ const TaskDetails = () => {
     const confirmDelete = () =>
         Modal.confirm({
             title: `Delete "${task.name}"?`,
-            content: 'Its comments and images will be deleted too. This cannot be undone.',
+            content: deleteWarning(task.subtasks.length),
             okText: 'Delete task',
             okButtonProps: { danger: true },
             onOk: async () => {
                 try {
                     await deleteTask(task._id);
                     refreshOverdue();
-                    navigate(`/project/${task.project._id}`);
+                    navigate(task.parent ? `/task/${task.parent.key}` : `/project/${task.project._id}`);
                 } catch (err) {
                     message.error(err.message);
                 }
@@ -193,12 +203,12 @@ const TaskDetails = () => {
     if (error) return <Result status="warning" title={error} />;
     if (!task) return <Spin style={{ display: 'block', marginTop: 48 }} />;
 
-    const { statuses, role } = teams.find((t) => t._id === task.project.team);
+    const team = teams.find((t) => t._id === task.project.team);
     return (
         <div className="task-page" key={task._id}>
             <div className="task-page-bar">
                 <span className="where">
-                    <Link to={`/project/${task.project._id}`}>{task.project.name}</Link> / {task.key}
+                    <Link to={`/project/${task.project._id}`}>{task.project.name}</Link> / {task.parent && <><Link to={`/task/${task.parent.key}`} title={task.parent.name}>{task.parent.key} {task.parent.name}</Link> / </>}{task.key}
                 </span>
                 <Space>
                     <Button type="text" icon={<LinkOutlined />} onClick={copyLink}>Copy link</Button>
@@ -209,9 +219,10 @@ const TaskDetails = () => {
                 <div className="task-page-head">
                     <TaskName name={task.name} onSave={(name) => saveNow({ name })} />
                     <Description task={task} members={members} onSave={(descriptionDoc) => save({ descriptionDoc })} />
+                    <TaskLinks task={task} team={team} onReload={reloadTask} onChange={saveNow} />
                 </div>
-                <TaskProperties task={withStatus(task, statuses)} statuses={statuses} members={members} onChange={saveNow} />
-                <Timeline task={task} timeline={timeline} linkedId={linkedId} user={user} isAdmin={role === 'admin'} members={members} onChange={reloadTimeline} />
+                <TaskProperties task={withStatus(task, team.statuses)} team={team} members={members} onChange={saveNow} />
+                <Timeline task={task} timeline={timeline} linkedId={linkedId} user={user} isAdmin={team.role === 'admin'} members={members} onChange={reloadTimeline} />
             </div>
         </div>
     );

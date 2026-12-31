@@ -41,6 +41,22 @@ const TaskSchema = new mongoose.Schema({
     position: {
         type: Number,
     },
+    // Keys of the team's labels
+    labels: {
+        type: [String],
+    },
+    // Set on subtasks. A subtask is in the same project, and has no subtasks of its own.
+    parent: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Task',
+        default: null,
+        index: true,
+    },
+    // Tasks in the same team that have to be finished first
+    blockedBy: {
+        type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Task' }],
+        index: true,
+    },
     assignee: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

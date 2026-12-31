@@ -2,6 +2,7 @@ import React from 'react';
 import { DatePicker, Select } from 'antd';
 import dayjs from 'dayjs';
 import { Person, Priority, StatusIcon } from './bits';
+import LabelSelect from './LabelSelect';
 import { PRIORITIES, memberOptions } from './taskOptions';
 
 export const statusOptions = (statuses) =>
@@ -25,10 +26,10 @@ export const assigneeProps = (members) => ({
 });
 
 // The side panel of the task page. Each change is saved right away through onChange(fields).
-const TaskProperties = ({ task, statuses, members, onChange }) => (
+const TaskProperties = ({ task, team, members, onChange }) => (
     <aside className="task-properties-panel" aria-label="Properties">
         <label htmlFor="task-status">Status</label>
-        <Select id="task-status" options={statusOptions(statuses)} value={task.status} onChange={(status) => onChange({ status })} />
+        <Select id="task-status" options={statusOptions(team.statuses)} value={task.status} onChange={(status) => onChange({ status })} />
 
         <label htmlFor="task-priority">Priority</label>
         <Select id="task-priority" options={priorityOptions} value={task.priority} onChange={(priority) => onChange({ priority })} />
@@ -49,6 +50,9 @@ const TaskProperties = ({ task, statuses, members, onChange }) => (
             value={task.dueDate ? dayjs(task.dueDate) : null}
             onChange={(date) => onChange({ dueDate: date ? date.toISOString() : null })}
         />
+
+        <label htmlFor="task-labels">Labels</label>
+        <LabelSelect id="task-labels" team={team} value={task.labels} onChange={(labels) => onChange({ labels })} />
     </aside>
 );
 

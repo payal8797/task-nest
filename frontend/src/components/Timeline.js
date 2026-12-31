@@ -19,6 +19,9 @@ export const describeChange = ({ field, from, to }) => {
         case 'name': return <>renamed this from “{from}”</>;
         case 'project': return <>moved this to <strong>{to}</strong></>;
         case 'description': return 'edited the description';
+        case 'labels': return <>{to && <>added {to.includes(', ') ? 'labels' : 'the label'} <strong>{to}</strong></>}{to && from && ' and '}{from && <>removed {from.includes(', ') ? 'labels' : 'the label'} <strong>{from}</strong></>}</>;
+        case 'blockedBy': return to ? <>marked this as blocked by <strong>{to}</strong></> : <>removed the blocker <strong>{from}</strong></>;
+        case 'subtask': return to ? <>added the subtask <strong>{to}</strong></> : <>deleted the subtask <strong>{from}</strong></>;
         default: return 'changed this task';
     }
 };

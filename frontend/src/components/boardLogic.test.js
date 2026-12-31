@@ -22,12 +22,14 @@ test('finished tasks are never overdue', () => {
     expect(isOverdue(dueIn(-3, { done: true }))).toBe(false);
 });
 
-test('search and assignee filters', () => {
+test('search, label and assignee filters', () => {
     const task = { key: 'WEBS-3', name: 'Write copy', description: 'Headline', assignee: { _id: 'a' } };
     expect(matches(task, { text: ' webs-3 ' })).toBe(true);
     expect(matches(task, { text: 'headline' })).toBe(true);
     expect(matches(task, { text: 'nope' })).toBe(false);
     expect(matches(task, { assignee: 'unassigned' })).toBe(false);
+    expect(matches({ ...task, labels: ['x', 'y'] }, { label: 'y' })).toBe(true);
+    expect(matches(task, { label: 'y' })).toBe(false);
     expect(matches({ ...task, assignee: null }, { assignee: 'unassigned' })).toBe(true);
 });
 

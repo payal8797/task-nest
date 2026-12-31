@@ -7,6 +7,16 @@ const PERSON_COLORS = [
     ['#d3e2f2', '#1f4a75'], ['#e6dbcf', '#5b3d21'],
 ];
 
+// Same names as the server's
+export const LABEL_COLORS = Object.fromEntries(
+    ['teal', 'coral', 'yellow', 'indigo', 'green', 'pink', 'blue', 'sand'].map((name, i) => [name, PERSON_COLORS[i]])
+);
+
+export const Label = ({ label }) => {
+    const [background, color] = LABEL_COLORS[label.color];
+    return <span className="label" style={{ background, color }}>{label.name}</span>;
+};
+
 // Egg-shaped initial. Each person keeps the same colour everywhere.
 export const Person = ({ person }) => {
     if (!person) return <span className="person person-empty" role="img" aria-label="Unassigned" title="Unassigned" />;

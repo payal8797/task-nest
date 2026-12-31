@@ -14,6 +14,8 @@
    - **Priority**: Low, Medium, or High.  
    - **Due Date**: Set deadlines to stay organized.  
    - **Status**: Backlog, To do, In progress, In review and Done. Team admins can change these in Team settings.  
+   - **Labels**: Tag tasks, and filter boards by label.  
+- Break a task into **subtasks**, and mark what it is **blocked by**.  
 
 ### 💬 **Discussion**  
 - Descriptions and comments support formatting, @mentions and images (paste, drop or upload, up to 5 MB).  
@@ -76,19 +78,12 @@ Make sure you have the following installed:
     npm install  
 
 3. **Set up environment variables:**
-    `backend/.env`:
-    PORT=5001
-    MONGODB_URI=<your-mongodb-connection-string>  
-
-    `backend/.env.local` (not in git):
-    SUPABASE_URL=https://<your-project>.supabase.co
-
-    `frontend/.env`:
-    REACT_APP_API_URL=http://localhost:5001/api
-
-    `frontend/.env.local` (not in git):
-    REACT_APP_SUPABASE_URL=https://<your-project>.supabase.co
-    REACT_APP_SUPABASE_PUBLISHABLE_KEY=<your-publishable-key>
+    ```bash
+    cp backend/.env.example backend/.env
+    cp frontend/.env.example frontend/.env
+    ```
+    Then fill in your MongoDB address and your Supabase project's URL and publishable key.
+    These files are not in git.
 
     In Supabase, under Authentication > URL Configuration, add `http://localhost:3000/**`
     to the redirect URLs so email links return to the app.

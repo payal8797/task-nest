@@ -129,6 +129,17 @@ button:focus-visible {
 .priority { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 .priority-high { color: var(--rust); font-weight: 600; }
 
+.label {
+  display: inline-block; max-width: 100%; padding: 0 7px; border-radius: 6px; box-sizing: border-box;
+  font-size: 12px; line-height: 20px; font-weight: 550;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle;
+}
+.labels { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.label-tag { display: inline-flex; align-items: center; max-width: 100%; margin: 2px 4px 2px 0; }
+.label-tag button { padding: 0 4px; border: 0; color: var(--muted); background: none; font: inherit; line-height: 20px; cursor: pointer; }
+.label-tag button:hover { color: var(--ink); }
+.swatch { width: 14px; height: 14px; border: 1px solid; border-radius: 4px; }
+
 .icon-label { display: inline-flex; align-items: center; gap: 8px; }
 
 /* ---------- Page header ---------- */
@@ -180,9 +191,11 @@ button:focus-visible {
   margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
+.task-card .part-of { margin-top: 2px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blocked { color: var(--ink); font-weight: 600; white-space: nowrap; }
 .task-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; font-size: 13px; }
 .task-card-meta .person { margin-left: auto; }
-.comment-count { color: var(--muted); white-space: nowrap; }
+.card-count { color: var(--muted); white-space: nowrap; }
 .due { color: var(--muted); white-space: nowrap; }
 .due-today { color: var(--teal); font-weight: 600; }
 .due-late { color: var(--rust); font-weight: 600; }
@@ -223,6 +236,23 @@ button:focus-visible {
 }
 .task-properties-panel label { color: var(--muted); font-size: 13px; }
 .task-properties-panel label:not(:first-child) { margin-top: 10px; }
+
+/* ---------- Subtasks and blockers ---------- */
+
+.task-links { margin-top: 24px; }
+.task-links section { margin-bottom: 20px; }
+.task-links h2 { margin-bottom: 6px; font-size: 15px; font-weight: 650; }
+.task-links h2 span { margin-left: 6px; color: var(--muted); font-size: 13px; font-weight: 500; }
+.task-links ul { margin: 0; padding: 0; list-style: none; }
+.task-links li { display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--line); }
+.task-links li > a { flex: 1; min-width: 0; padding: 6px 0; color: var(--ink); overflow-wrap: anywhere; }
+.task-links li > a:hover { color: var(--teal); }
+.task-links li small { margin-right: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.linked-done > a { color: var(--muted) !important; }
+.linked-icon { display: grid; place-items: center; width: 24px; }
+.linked-add { display: flex; gap: 6px; margin-top: 8px; }
+.linked-add .ant-select { flex: 1; min-width: 0; }
+.task-links-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Rich text ---------- */
 

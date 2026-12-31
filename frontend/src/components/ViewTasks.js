@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button, Dropdown, Input, Modal, Select, Spin, message } from 'antd';
-import { CommentOutlined, MoreOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { CheckSquareOutlined, CommentOutlined, MoreOutlined, PlusOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { deleteTask, updateTask } from '../api/taskAPI';
@@ -8,12 +8,12 @@ import { fetchTeam } from '../api/teamAPI';
 import { useApp } from '../context/AppContext';
 import { useTeamData } from '../context/TeamData';
 import AddTaskModal from './AddTaskModal';
-import { Person, Priority, StatusIcon } from './bits';
+import { Label, Person, Priority, StatusIcon } from './bits';
 import { DUE_FILTERS, SORTS, UNASSIGNED, matches, positionBetween } from './boardLogic';
-import { PRIORITIES, describeDue, memberOptions, withStatus } from './taskOptions';
+import { PRIORITIES, deleteWarning, describeDue, memberOptions, withStatus } from './taskOptions';
 
 const SORT_STORAGE_KEY = 'tasknest.sort';
-const NO_FILTERS = { text: '', status: undefined, priority: undefined, assignee: undefined };
+const NO_FILTERS = { text: '', status: undefined, priority: undefined, assignee: undefined, label: undefined };
 
 const EMPTY_TEXT = {
     backlog: 'Ideas and unplanned work go here',
@@ -22,9 +22,10 @@ const EMPTY_TEXT = {
     done: 'Finished tasks go here',
 };
 
-const TaskCard = ({ task, statuses, showProject, dragging, dropHere, onMove, onMoveUp, onMoveDown, onDelete, onDragStart, onDragEnd }) => {
+const TaskCard = ({ task, statuses, labels, showProject, dragging, dropHere, onMove, onMoveUp, onMoveDown, onDelete, onDragStart, onDragEnd }) => {
     const navigate = useNavigate();
     const due = task.dueDate && describeDue(task);
+    const ownLabels = labels.filter((l) => task.labels?.includes(l.key));
     const url = `/task/${task.key || task._id}`;
 
     const menu = {
@@ -62,7 +63,9 @@ const TaskCard = ({ task, statuses, showProject, dragging, dropHere, onMove, onM
                 </Dropdown>
             </div>
             <h3><Link to={url} draggable={false}>{task.name}</Link></h3>
+            {task.parent && <p className="part-of">Part of {task.parent.name}</p>}
             {task.description && <p className="excerpt">{task.description}</p>}
+            {ownLabels.length > 0 && <div className="labels">{ownLabels.map((l) => <Label key={l.key} label={l} />)}</div>}
             <div className="task-card-meta">
                 <Priority value={task.priority} />
                 {due && (
@@ -70,8 +73,16 @@ const TaskCard = ({ task, statuses, showProject, dragging, dropHere, onMove, onM
                         {due.text}
                     </time>
                 )}
+                {task.blocked && !task.done && (
+                    <span className="blocked" title="Waiting for another task to be finished"><StopOutlined aria-hidden="true" /> Blocked</span>
+                )}
+                {task.subtaskCount > 0 && (
+                    <span className="card-count" title={`${task.subtasksDone} of ${task.subtaskCount} subtasks done`}>
+                        <CheckSquareOutlined aria-hidden="true" /> {task.subtasksDone}/{task.subtaskCount}<span className="sr-only"> subtasks done</span>
+                    </span>
+                )}
                 {task.commentCount > 0 && (
-                    <span className="comment-count" title={`${task.commentCount} ${task.commentCount === 1 ? 'comment' : 'comments'}`}>
+                    <span className="card-count" title={`${task.commentCount} ${task.commentCount === 1 ? 'comment' : 'comments'}`}>
                         <CommentOutlined aria-hidden="true" /> {task.commentCount}<span className="sr-only"> comments</span>
                     </span>
                 )}
@@ -94,7 +105,8 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
     });
     const [adding, setAdding] = useState(false);
     const { user, teams } = useApp();
-    const { statuses } = teams.find((t) => t._id === teamId);
+    const team = teams.find((t) => t._id === teamId);
+    const { statuses, labels } = team;
     const { projects, refreshOverdue } = useTeamData();
     // The due filter lives in the address, so "overdue" can be linked to and bookmarked
     const [searchParams, setSearchParams] = useSearchParams();
@@ -104,6 +116,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
     const manual = sort === 'manual';
     const [dragged, setDragged] = useState(null);
     const [dropTarget, setDropTarget] = useState(null);
+    const lastMove = useRef(0);
 
     useEffect(() => {
         let current = true; // Ignore a slow response for a page we already left
@@ -150,9 +163,14 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
         const changes = { status, ...(position !== undefined && { position }) };
         if (task.status === status && position === undefined) return;
         patchTask(task._id, changes);
+        const moveNumber = ++lastMove.current;
         try {
             await updateTask(task._id, changes);
             refreshOverdue();
+            // Finishing a task can unblock others, or count towards its parent
+            if (task.parent || tasks.some((t) => t.blockedBy?.includes(task._id))) {
+                load().then((result) => moveNumber === lastMove.current && setTasks(result)).catch(() => {});
+            }
             if (!matches(withStatus({ ...task, ...changes }, statuses), activeFilters)) {
                 message.success(`Moved to ${statuses.find((s) => s.key === status).name}, hidden by your filters`);
             }
@@ -192,14 +210,15 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
     const confirmDelete = (task) =>
         Modal.confirm({
             title: `Delete "${task.name}"?`,
-            content: 'Its comments and images will be deleted too. This cannot be undone.',
+            content: deleteWarning(task.subtaskCount),
             okText: 'Delete task',
             okButtonProps: { danger: true },
             onOk: async () => {
                 try {
                     await deleteTask(task._id);
-                    setTasks((prev) => prev && prev.filter((t) => t._id !== task._id));
+                    setTasks((prev) => prev && prev.filter((t) => t._id !== task._id && t.parent?._id !== task._id));
                     refreshOverdue();
+                    setTasks(await load()); // Others may no longer be blocked by it
                 } catch (error) {
                     message.error(error.message);
                 }
@@ -234,7 +253,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
                     aria-label="Search tasks"
                     value={filters.text}
                     onChange={(e) => setFilter('text')(e.target.value)}
-                    style={{ width: 220 }}
+                    style={{ width: 200 }}
                 />
                 <Select allowClear placeholder="Any due date" aria-label="Filter by due date" style={{ width: 140 }}
                     options={DUE_FILTERS.map(({ value, label }) => ({ value, label }))} value={due} onChange={setDue} />
@@ -242,8 +261,12 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
                     options={statuses.map((s) => ({ value: s.key, label: s.name }))} value={filters.status} onChange={setFilter('status')} />
                 <Select allowClear placeholder="Any priority" aria-label="Filter by priority" style={{ width: 130 }}
                     options={PRIORITIES} value={filters.priority} onChange={setFilter('priority')} />
+                {labels.length > 0 && (
+                    <Select allowClear showSearch optionFilterProp="label" placeholder="Any label" aria-label="Filter by label" style={{ width: 120 }}
+                        options={labels.map((l) => ({ value: l.key, label: l.name }))} value={filters.label} onChange={setFilter('label')} />
+                )}
                 {!onlyMine && (
-                    <Select allowClear placeholder="Anyone" aria-label="Filter by assignee" style={{ width: 150 }}
+                    <Select allowClear placeholder="Anyone" aria-label="Filter by assignee" style={{ width: 140 }}
                         options={[{ value: UNASSIGNED, label: 'Unassigned' }, ...memberOptions(members)]}
                         value={filters.assignee} onChange={setFilter('assignee')} />
                 )}
@@ -288,6 +311,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
                                             key={task._id}
                                             task={task}
                                             statuses={statuses}
+                                            labels={labels}
                                             showProject={!projectId}
                                             dragging={dragged?._id === task._id}
                                             dropHere={dropTarget?.beforeId === task._id}
@@ -325,7 +349,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
                 projectId={projectId}
                 projects={projects}
                 members={members}
-                statuses={statuses}
+                team={team}
                 defaultAssignee={onlyMine ? user._id : undefined}
                 onClose={() => setAdding(false)}
                 onCreated={handleCreated}

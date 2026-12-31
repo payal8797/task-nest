@@ -8,7 +8,7 @@ const { recordForAll } = require('../utils/activity');
 const deleteTasks = require('../utils/deleteTasks');
 const handleError = require('../utils/handleError');
 const { findTeam, isAdmin } = require('../utils/access');
-
+const { parseLabel } = require('../utils/labels');
 const { parseStatuses } = require('../utils/statuses');
 
 const INVITE_DAYS = 7;
@@ -18,6 +18,7 @@ const summary = (team, userId) => ({
     name: team.name,
     role: team.roleOf(userId),
     statuses: team.statuses,
+    labels: team.labels,
 });
 
 // Loads req.team from :id for members of that team
@@ -110,6 +111,59 @@ const updateStatuses = async (req, res) => {
         team.statuses = statuses;
         await team.save();
         res.json(summary(team, req.user._id));
+    } catch (err) {
+        handleError(res, err);
+    }
+};
+
+// Any member can add a label, so they can do it while tagging a task
+// @route   POST /api/teams/:id/labels
+const addLabel = async (req, res) => {
+    try {
+        const { label, problem } = parseLabel(req.body, req.team.labels);
+        if (problem) return res.status(400).json({ message: problem });
+        req.team.labels.push(label);
+        await req.team.save();
+        res.status(201).json(label);
+    } catch (err) {
+        handleError(res, err);
+    }
+};
+
+// @route   PUT /api/teams/:id/labels/:key
+const updateLabel = async (req, res) => {
+    try {
+        const { labels } = req.team;
+        const current = labels.find((l) => l.key === req.params.key);
+        if (!current) return res.status(404).json({ message: 'Label not found' });
+        const { name = current.name, color = current.color } = req.body;
+        const others = labels.filter((l) => l !== current);
+        const { label, problem } = parseLabel({ name, color }, others, current.key);
+        if (problem) return res.status(400).json({ message: problem });
+        current.set(label);
+        await req.team.save();
+        res.json(label);
+    } catch (err) {
+        handleError(res, err);
+    }
+};
+
+// Deletes a label and takes it off every task
+// @route   DELETE /api/teams/:id/labels/:key
+const deleteLabel = async (req, res) => {
+    try {
+        const { team } = req;
+        const label = team.labels.find((l) => l.key === req.params.key);
+        if (!label) return res.status(404).json({ message: 'Label not found' });
+
+        const projectIds = await Project.distinct('_id', { team: team._id });
+        const taskIds = await Task.distinct('_id', { project: { $in: projectIds }, labels: label.key });
+        await Task.updateMany({ _id: { $in: taskIds } }, { $pull: { labels: label.key } });
+        await recordForAll(taskIds, req.user._id, 'labels', label.name, null);
+
+        team.labels = team.labels.filter((l) => l !== label);
+        await team.save();
+        res.json({ message: 'Label deleted' });
     } catch (err) {
         handleError(res, err);
     }
@@ -226,5 +280,6 @@ const removeMember = async (req, res) => {
 
 module.exports = {
     loadTeam, requireAdmin, getMe, createTeam, getTeam, renameTeam, updateStatuses, deleteTeam,
+    addLabel, updateLabel, deleteLabel,
     createInvite, getInvite, acceptInvite, updateMemberRole, removeMember,
 };

@@ -19,13 +19,14 @@ export const DUE_FILTERS = [
     { value: 'none', label: 'No date', test: (task) => !task.dueDate },
 ];
 
-export const matches = (task, { text = '', due, status, priority, assignee }) => {
+export const matches = (task, { text = '', due, status, priority, assignee, label }) => {
     const query = text.trim().toLowerCase();
     return (
         (!query || [task.key, task.name, task.description].some((v) => v?.toLowerCase().includes(query))) &&
         (!due || DUE_FILTERS.find((f) => f.value === due).test(task)) &&
         (!status || task.status === status) &&
         (!priority || task.priority === priority) &&
+        (!label || Boolean(task.labels?.includes(label))) &&
         (!assignee || (task.assignee?._id ?? UNASSIGNED) === assignee)
     );
 };

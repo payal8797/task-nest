@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Input, Modal, Select, Space, Spin, Typography, message } from 'antd';
 import { createInvite, deleteTeam, fetchTeam, removeMember, renameTeam, updateMemberRole } from '../api/teamAPI';
 import { useNavigate } from 'react-router-dom';
+import LabelEditor from '../components/LabelEditor';
 import StatusEditor from '../components/StatusEditor';
 import { Person } from '../components/bits';
 import { useApp } from '../context/AppContext';
@@ -137,6 +138,14 @@ const TeamSettings = () => {
                     <p>These are the columns on every board in this team. The type tells TaskNest what a status means: finished tasks, for example, are never overdue.</p>
                     {/* The key starts the editor afresh after a save */}
                     <StatusEditor key={team._id + JSON.stringify(team.statuses)} teamId={team._id} statuses={team.statuses} onSaved={refresh} />
+                </section>
+            )}
+
+            {isAdmin && (
+                <section>
+                    <h2>Labels</h2>
+                    <p>For tagging tasks in any project. Everyone in the team can add labels while editing a task; only admins can change or delete them.</p>
+                    <LabelEditor key={team._id} team={team} onSaved={refresh} />
                 </section>
             )}
 

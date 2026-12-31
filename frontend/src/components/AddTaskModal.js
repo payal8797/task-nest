@@ -5,7 +5,7 @@ import { initialStatus } from './taskOptions';
 import TaskFields, { toTaskData } from './TaskFields';
 
 // projectId: the project to add to; without it the person picks one from projects
-const AddTaskModal = ({ open, projectId, projects, members, statuses, defaultAssignee, onClose, onCreated }) => {
+const AddTaskModal = ({ open, projectId, projects, members, team, defaultAssignee, onClose, onCreated }) => {
     const [form] = Form.useForm();
     const [saving, setSaving] = useState(false);
 
@@ -39,7 +39,7 @@ const AddTaskModal = ({ open, projectId, projects, members, statuses, defaultAss
                 requiredMark={false}
                 preserve={false}
                 initialValues={{
-                    status: initialStatus(statuses),
+                    status: initialStatus(team.statuses),
                     priority: 'low',
                     assignee: defaultAssignee,
                     ...(!projectId && projects.length === 1 && { project: projects[0]._id }),
@@ -56,7 +56,7 @@ const AddTaskModal = ({ open, projectId, projects, members, statuses, defaultAss
                         />
                     </Form.Item>
                 )}
-                <TaskFields members={members} statuses={statuses} />
+                <TaskFields members={members} team={team} />
             </Form>
         </Modal>
     );

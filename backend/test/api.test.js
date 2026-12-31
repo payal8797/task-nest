@@ -353,6 +353,86 @@ test('notifies the right people once, and never about their own actions', async 
     assert.deepEqual([activity.at(-1).field, activity.at(-1).from, activity.at(-1).to], ['assignee', 'n-bob', null]);
 });
 
+test('labels: anyone adds, admins change, and deleting takes them off tasks', async () => {
+    const [ann, bob, eve] = [await person('l-ann'), await person('l-bob'), await person('l-eve')];
+    await join(ann, bob);
+    const path = `/teams/${ann.team}/labels`;
+    const bug = (await bob.call('POST', path, { name: ' Bug ' })).body;
+    const idea = (await ann.call('POST', path, { name: 'Idea' })).body;
+    assert.equal(bug.name, 'Bug');
+    assert.notEqual(bug.color, idea.color);
+    for (const name of ['bug', '', 'x'.repeat(31), { a: 1 }]) assert.equal((await ann.call('POST', path, { name })).status, 400);
+    assert.equal((await eve.call('POST', path, { name: 'Mine' })).status, 404);
+    assert.equal((await bob.call('PUT', `${path}/${bug.key}`, { name: 'No' })).status, 403);
+    assert.equal((await bob.call('DELETE', `${path}/${bug.key}`)).status, 403);
+    assert.equal((await ann.call('PUT', `${path}/${bug.key}`, { color: 'plaid' })).status, 400);
+    assert.equal((await ann.call('PUT', `${path}/${bug.key}`, { name: 'idea' })).status, 400);
+    assert.deepEqual((await ann.call('PUT', `${path}/${bug.key}`, { name: 'Defect', color: 'pink' })).body, { key: bug.key, name: 'Defect', color: 'pink' });
+
+    const task = await addTask(ann, await addProject(ann, 'Labels'), { name: 'T', labels: [bug.key, 'gone', bug.key] });
+    assert.deepEqual(task.labels, [bug.key]);
+    await ann.call('PUT', `/tasks/${task._id}`, { labels: [idea.key] });
+    await ann.call('PUT', `/tasks/${task._id}`, { priority: 'high' });
+    assert.equal((await ann.call('DELETE', `${path}/${idea.key}`)).status, 200);
+    assert.deepEqual((await ann.call('GET', `/tasks/${task._id}`)).body.labels, []);
+    assert.deepEqual((await ann.call('GET', '/me')).body.teams[0].labels.map((l) => l.name), ['Defect']);
+    const { activity } = (await ann.call('GET', `/tasks/${task._id}/timeline`)).body;
+    assert.deepEqual(activity.filter((a) => a.field === 'labels').map((a) => [a.from, a.to]), [['Defect', 'Idea'], ['Idea', null]]);
+});
+
+test('subtasks: one level, same project, counted and deleted with the parent', async () => {
+    const [ann, eve] = [await person('s-ann'), await person('s-eve')];
+    const project = await addProject(ann, 'Subtasks');
+    const other = await addProject(ann, 'Elsewhere');
+    const parent = await addTask(ann, project, { name: 'Parent' });
+    const one = await addTask(ann, other, { name: 'One', parent: parent._id, status: 'done' }); // The parent decides the project
+    await addTask(ann, project, { name: 'Two', parent: parent._id });
+    assert.equal(one.project._id, project._id);
+    assert.equal(one.parent.key, parent.key);
+    assert.equal((await ann.call('POST', '/tasks', { name: 'Deep', parent: one._id })).status, 400);
+    const evesProject = await addProject(eve, 'Eve');
+    assert.equal((await eve.call('POST', '/tasks', { name: 'Sneaky', project: evesProject._id, parent: parent._id })).status, 400);
+    for (const task of [parent, one]) assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { project: other._id })).status, 400);
+
+    const list = (await ann.call('GET', `/tasks/project/${project._id}`)).body;
+    const card = list.find((t) => t._id === parent._id);
+    assert.deepEqual([list.length, card.subtaskCount, card.subtasksDone], [3, 2, 1]);
+    assert.deepEqual((await ann.call('GET', `/tasks/${parent.key}`)).body.subtasks.map((t) => t.name), ['One', 'Two']);
+
+    await ann.call('DELETE', `/tasks/${one._id}`);
+    const { activity } = (await ann.call('GET', `/tasks/${parent._id}/timeline`)).body;
+    assert.deepEqual(activity.map((a) => [a.field, a.from, a.to]), [
+        ['subtask', null, `${one.key} One`], ['subtask', null, `${project.key}-3 Two`], ['subtask', `${one.key} One`, null],
+    ]);
+    await ann.call('DELETE', `/tasks/${parent._id}`);
+    assert.deepEqual((await ann.call('GET', `/tasks/project/${project._id}`)).body, []);
+});
+
+test('blockers: within the team, never in a loop, and lifted when finished or deleted', async () => {
+    const [ann, eve] = [await person('b-ann'), await person('b-eve')];
+    const project = await addProject(ann, 'Blockers');
+    const [a, b, c] = [await addTask(ann, project, { name: 'A' }), await addTask(ann, await addProject(ann, 'Other'), { name: 'B' }), await addTask(ann, project, { name: 'C' })];
+    const secret = await addTask(eve, await addProject(eve, 'Secret'), { name: 'Secret' });
+    const block = (task, ...by) => ann.call('PUT', `/tasks/${task._id}`, { blockedBy: by.map((t) => t._id) });
+    const isBlocked = async (task) => (await ann.call('GET', '/tasks/all-tasks')).body.find((t) => t._id === task._id).blocked;
+
+    assert.deepEqual((await block(a, b, secret)).body.blockedBy.map((t) => t.name), ['B']); // Nothing leaks from other teams
+    assert.equal((await block(b, c)).status, 200);
+    assert.equal((await block(c, a)).status, 400);
+    assert.equal((await block(a, a)).status, 400);
+    assert.equal((await ann.call('PUT', `/tasks/${a._id}`, { blockedBy: ['nope'] })).status, 400);
+    assert.deepEqual((await ann.call('GET', `/tasks/${b._id}`)).body.blocking.map((t) => t.name), ['A']);
+
+    assert.equal(await isBlocked(a), true);
+    await ann.call('PUT', `/tasks/${b._id}`, { status: 'done' });
+    assert.equal(await isBlocked(a), false);
+    assert.equal(await isBlocked(b), true);
+    await ann.call('DELETE', `/tasks/${c._id}`);
+    assert.equal(await isBlocked(b), false);
+    const { activity } = (await ann.call('GET', `/tasks/${a._id}/timeline`)).body;
+    assert.deepEqual(activity.map((x) => [x.field, x.from, x.to]), [['blockedBy', null, `${b.key} B`]]);
+});
+
 test('due reminders appear once, and go away when no longer true', async () => {
     const ann = await person('due');
     const project = await addProject(ann, 'Due');
