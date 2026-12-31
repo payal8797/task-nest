@@ -26,7 +26,8 @@ export const assigneeProps = (members) => ({
 });
 
 // The side panel of the task page. Each change is saved right away through onChange(fields).
-const TaskProperties = ({ task, team, members, onChange }) => (
+// projects: where the task can be moved to
+const TaskProperties = ({ task, team, projects, members, onChange }) => (
     <aside className="task-properties-panel" aria-label="Properties">
         <label htmlFor="task-status">Status</label>
         <Select id="task-status" options={statusOptions(team.statuses)} value={task.status} onChange={(status) => onChange({ status })} />
@@ -53,6 +54,20 @@ const TaskProperties = ({ task, team, members, onChange }) => (
 
         <label htmlFor="task-labels">Labels</label>
         <LabelSelect id="task-labels" team={team} value={task.labels} onChange={(labels) => onChange({ labels })} />
+
+        {projects.length > 1 && (
+            <>
+                <label htmlFor="task-project">Project</label>
+                <Select
+                    id="task-project"
+                    showSearch
+                    optionFilterProp="label"
+                    options={projects.map((p) => ({ value: p._id, label: p.name }))}
+                    value={task.project._id}
+                    onChange={(id) => onChange({ project: id }, { project: projects.find((p) => p._id === id) })}
+                />
+            </>
+        )}
     </aside>
 );
 

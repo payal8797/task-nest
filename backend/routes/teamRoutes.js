@@ -3,6 +3,7 @@ const router = express.Router();
 const team = require('../controllers/teamController');
 
 router.get('/me', team.getMe);
+router.put('/me', team.updateMe);
 
 router.post('/teams', team.createTeam);
 router.get('/teams/:id', team.loadTeam, team.getTeam);

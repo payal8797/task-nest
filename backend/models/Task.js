@@ -7,6 +7,11 @@ const TaskSchema = new mongoose.Schema({
         unique: true,
         sparse: true,
     },
+    // IDs it had in earlier projects, so links to them keep working
+    oldKeys: {
+        type: [String],
+        index: true,
+    },
     name: {
         type: String,
         required: true,

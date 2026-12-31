@@ -87,7 +87,7 @@ const TaskDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { user, teams } = useApp();
-    const { refreshOverdue } = useTeamData();
+    const { projects, refreshOverdue } = useTeamData();
     const { items: notifications, markRead } = useNotifications();
     const linkedId = useLocation().hash.slice(1);
     const [task, setTask] = useState(null);
@@ -158,6 +158,7 @@ const TaskDetails = () => {
         const saved = await updateTask(taskId, changes);
         if (saveNumber === lastSave.current) setTask(saved); // Otherwise a newer change is on its way
         refreshOverdue();
+        if (saved.key !== task.key) return navigate(`/task/${saved.key}`, { replace: true }); // Moved to another project
         reloadTimeline().catch(() => {}); // The change itself is saved
     };
 
@@ -204,6 +205,8 @@ const TaskDetails = () => {
     if (!task) return <Spin style={{ display: 'block', marginTop: 48 }} />;
 
     const team = teams.find((t) => t._id === task.project.team);
+    // Subtasks and their parent stay together, so they can't move
+    const canMove = !task.parent && !task.subtasks.length && projects.some((p) => p._id === task.project._id);
     return (
         <div className="task-page" key={task._id}>
             <div className="task-page-bar">
@@ -221,7 +224,7 @@ const TaskDetails = () => {
                     <Description task={task} members={members} onSave={(descriptionDoc) => save({ descriptionDoc })} />
                     <TaskLinks task={task} team={team} onReload={reloadTask} onChange={saveNow} />
                 </div>
-                <TaskProperties task={withStatus(task, team.statuses)} team={team} members={members} onChange={saveNow} />
+                <TaskProperties task={withStatus(task, team.statuses)} team={team} projects={canMove ? projects : []} members={members} onChange={saveNow} />
                 <Timeline task={task} timeline={timeline} linkedId={linkedId} user={user} isAdmin={team.role === 'admin'} members={members} onChange={reloadTimeline} />
             </div>
         </div>

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Dropdown, Input, Modal, Select, Spin, message } from 'antd';
-import { CheckSquareOutlined, CommentOutlined, MoreOutlined, PlusOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
+import { CheckSquareOutlined, CommentOutlined, EditOutlined, MoreOutlined, PlusOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { deleteTask, updateTask } from '../api/taskAPI';
@@ -94,8 +94,8 @@ const TaskCard = ({ task, statuses, labels, showProject, dragging, dropHere, onM
 
 // Task board with search, filters, sorting and drag and drop.
 // load: memoized function returning the tasks; teamId: whose members to offer as assignees;
-// projectId: set when the board shows a single project
-const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = false }) => {
+// projectId: set when the board shows a single project; onEdit: opens its settings
+const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, onlyMine = false }) => {
     const [tasks, setTasks] = useState(null);
     const [members, setMembers] = useState([]);
     const [filters, setFilters] = useState(NO_FILTERS);
@@ -236,7 +236,10 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
         <div className="board-page">
             <header className="page-header">
                 <div>
-                    <h1 className="page-title">{heading}</h1>
+                    <div className="page-title">
+                        <h1>{heading}</h1>
+                        {onEdit && <Button type="text" size="small" icon={<EditOutlined />} aria-label="Edit project" title="Edit project" onClick={onEdit} />}
+                    </div>
                     {description && <p>{description}</p>}
                 </div>
                 <Button type="primary" icon={<PlusOutlined />} disabled={!projectId && !projects.length}

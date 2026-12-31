@@ -1,6 +1,7 @@
 import client from './client';
 
 export const fetchMe = () => client.get('/me');
+export const updateMe = (changes) => client.put('/me', changes);
 export const createTeam = (name) => client.post('/teams', { name });
 export const fetchTeam = (teamId) => client.get(`/teams/${teamId}`);
 export const renameTeam = (teamId, name) => client.put(`/teams/${teamId}`, { name });

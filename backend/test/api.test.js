@@ -123,6 +123,23 @@ test('numbers tasks within a project and finds them by short ID', async () => {
     assert.equal((await ann.call('GET', `/tasks/${second.key.toLowerCase()}`)).body.name, 'Two');
 });
 
+test('a task moved to another project gets a new ID, and the old one still finds it', async () => {
+    const ann = await person('mover');
+    const [from, to] = [await addProject(ann, 'From'), await addProject(ann, 'Target')];
+    const task = await addTask(ann, from, { name: 'Wanderer' });
+    const moved = (await ann.call('PUT', `/tasks/${task._id}`, { project: to._id })).body;
+    assert.deepEqual([moved.key, moved.project.name], [`${to.key}-1`, 'Target']);
+    for (const key of [task.key, moved.key]) assert.equal((await ann.call('GET', `/tasks/${key}`)).body._id, task._id);
+    assert.equal((await addTask(ann, from, { name: 'Next' })).key, `${from.key}-2`); // Never reused
+});
+
+test('people can change their own name', async () => {
+    const ann = await person('before');
+    for (const name of ['', '  ', 'x'.repeat(61), { a: 1 }]) assert.equal((await ann.call('PUT', '/me', { name })).status, 400);
+    assert.equal((await ann.call('PUT', '/me', { name: ' After ' })).body.user.name, 'After');
+    assert.equal((await ann.call('GET', `/teams/${ann.team}`)).body.members[0].name, 'After');
+});
+
 test('partial updates leave other fields alone and reject bad values', async () => {
     const ann = await person('partial');
     const task = await addTask(ann, await addProject(ann, 'Partial'), { name: 'Keep me', priority: 'high' });

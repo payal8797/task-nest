@@ -41,6 +41,22 @@ const getMe = (req, res) => {
     res.json({ user: { _id, name, email }, teams: req.teams.map((t) => summary(t, _id)) });
 };
 
+// Changes your own name, for everyone who sees it
+// @route   PUT /api/me
+const updateMe = async (req, res) => {
+    try {
+        const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+        if (!name || name.length > 60) {
+            return res.status(400).json({ message: 'Your name needs 1 to 60 characters' });
+        }
+        req.user.name = name;
+        await req.user.save();
+        getMe(req, res);
+    } catch (err) {
+        handleError(res, err);
+    }
+};
+
 // @route   POST /api/teams
 const createTeam = async (req, res) => {
     try {
@@ -279,7 +295,7 @@ const removeMember = async (req, res) => {
 };
 
 module.exports = {
-    loadTeam, requireAdmin, getMe, createTeam, getTeam, renameTeam, updateStatuses, deleteTeam,
+    loadTeam, requireAdmin, getMe, updateMe, createTeam, getTeam, renameTeam, updateStatuses, deleteTeam,
     addLabel, updateLabel, deleteLabel,
     createInvite, getInvite, acceptInvite, updateMemberRole, removeMember,
 };

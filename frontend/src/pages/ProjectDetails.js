@@ -3,14 +3,16 @@ import { useParams } from 'react-router-dom';
 import { Result, Spin } from 'antd';
 import { fetchProjectDetails } from '../api/projectAPI';
 import { fetchTasksByProject } from '../api/taskAPI';
+import ProjectModal from '../components/ProjectModal';
 import ViewTasks from '../components/ViewTasks';
 import { useTeamData } from '../context/TeamData';
 
 const ProjectDetails = () => {
     const { id } = useParams();
-    const { projects } = useTeamData();
+    const { projects, refreshProjects } = useTeamData();
     const [loaded, setLoaded] = useState(null);
     const [error, setError] = useState(null);
+    const [editing, setEditing] = useState(false);
 
     useEffect(() => {
         let current = true;
@@ -30,14 +32,27 @@ const ProjectDetails = () => {
     // The shared list has the latest name after an edit in the sidebar
     const project = projects.find((p) => p._id === id) || loaded;
     return (
-        <ViewTasks
-            key={id}
-            heading={project.name}
-            description={project.description}
-            load={load}
-            teamId={project.team}
-            projectId={id}
-        />
+        <>
+            <ViewTasks
+                key={id}
+                heading={project.name}
+                description={project.description}
+                load={load}
+                teamId={project.team}
+                projectId={id}
+                onEdit={() => setEditing(true)}
+            />
+            <ProjectModal
+                open={editing}
+                project={project}
+                onClose={() => setEditing(false)}
+                onSaved={(saved) => {
+                    setEditing(false);
+                    setLoaded(saved);
+                    refreshProjects();
+                }}
+            />
+        </>
     );
 };
 

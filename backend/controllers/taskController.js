@@ -188,13 +188,14 @@ const getAllTasks = (req, res) => sendTasks(req, res, {});
 // Tasks assigned to the logged-in user
 const getMyTasks = (req, res) => sendTasks(req, res, { assignee: req.user._id }, { dueDate: 1 });
 
-// Fetch a task by its short ID ("WEBS-42") or its database ID
+// Fetch a task by its short ID ("WEBS-42"), one it had before moving, or its database ID
 const getTaskById = async (req, res) => {
     try {
         const { id } = req.params;
+        const key = id.toUpperCase();
         const task = await findTask(
             req,
-            /^[0-9a-f]{24}$/i.test(id) ? { _id: id } : { key: id.toUpperCase() }
+            /^[0-9a-f]{24}$/i.test(id) ? { _id: id } : { $or: [{ key }, { oldKeys: key }] }
         );
         if (!task) return res.status(404).json({ message: 'Task not found' });
         res.json(await withLinks(task));
@@ -226,7 +227,10 @@ const updateTask = async (req, res) => {
             return res.status(400).json({ message: 'Subtasks stay in the same project as their parent' });
         }
         // Moving to another project gives the task an ID from that project
-        if (task.isModified('project')) task.key = await nextTaskKey(task.project);
+        if (task.isModified('project')) {
+            task.oldKeys.push(task.key);
+            task.key = await nextTaskKey(task.project);
+        }
 
         await task.save();
         const team = await teamOf(req, task.project);

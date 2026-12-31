@@ -41,7 +41,7 @@ const ProjectModal = ({ open, project, teamId, onClose, onSaved }) => {
         >
             <Form
                 form={form}
-                name="project" // Prefixes field IDs, which must be unique on the page
+                name={project ? `project-${project._id}` : 'new-project'} // Prefixes field IDs, which must be unique on the page
                 layout="vertical"
                 preserve={false}
                 requiredMark={false}

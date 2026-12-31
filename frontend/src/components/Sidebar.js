@@ -3,7 +3,7 @@ import { Button, Divider, Dropdown, Input, Modal, Select, message } from 'antd';
 import * as Icons from '@ant-design/icons';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { deleteProject } from '../api/projectAPI';
-import { createTeam } from '../api/teamAPI';
+import { createTeam, updateMe } from '../api/teamAPI';
 import { useApp } from '../context/AppContext';
 import { useTeamData } from '../context/TeamData';
 import { Logo } from './Brand';
@@ -27,6 +27,8 @@ const Sidebar = () => {
     const { pathname } = useLocation();
     const [projectModal, setProjectModal] = useState({ open: false, project: null });
     const [newTeamName, setNewTeamName] = useState(null); // null: dialog closed
+
+    const [myName, setMyName] = useState(null); // null: dialog closed
 
     const closeProjectModal = () => setProjectModal((prev) => ({ ...prev, open: false }));
 
@@ -79,6 +81,18 @@ const Sidebar = () => {
             selectTeam(created._id);
             setNewTeamName(null);
             navigate('/team');
+        } catch (error) {
+            message.error(error.message);
+        }
+    };
+
+    const handleRename = async () => {
+        if (!myName.trim()) return;
+        try {
+            await updateMe({ name: myName });
+            await refresh();
+            setMyName(null);
+            message.success('Name changed');
         } catch (error) {
             message.error(error.message);
         }
@@ -153,8 +167,10 @@ const Sidebar = () => {
             </nav>
 
             <div className="sidebar-user">
-                <Person person={user} />
-                <span>{user.name}</span>
+                <button type="button" className="account" title="Change your name" onClick={() => setMyName(user.name)}>
+                    <Person person={user} />
+                    <span>{user.name}</span>
+                </button>
                 <Button size="small" type="text" onClick={logout}>Log out</Button>
             </div>
 
@@ -167,6 +183,17 @@ const Sidebar = () => {
                 onCancel={() => setNewTeamName(null)}
             >
                 <Input placeholder="Team name" aria-label="Team name" value={newTeamName ?? ''} onChange={(e) => setNewTeamName(e.target.value)} />
+            </Modal>
+            <Modal
+                title="Your name"
+                open={myName !== null}
+                onOk={handleRename}
+                okText="Save name"
+                okButtonProps={{ disabled: !myName?.trim() }}
+                onCancel={() => setMyName(null)}
+            >
+                <Input aria-label="Your name" maxLength={60} value={myName ?? ''} onChange={(e) => setMyName(e.target.value)} onPressEnter={handleRename} />
+                <p className="hint">This is how your teams see you. You log in with {user.email}.</p>
             </Modal>
             <ProjectModal {...projectModal} teamId={teamId} onClose={closeProjectModal} onSaved={handleProjectSaved} />
         </div>
