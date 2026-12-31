@@ -5,39 +5,41 @@
 
 ## **Features** ✨  
 
-### 🚀 **Project Management**  
-- Perform **CRUD operations** (Create, Read, Update, Delete) on projects.  
-- Each project can have its own set of tasks.  
+### 🏠 **Dashboard**  
+- Click **TaskNest** at the top to see your late, due, started and upcoming tasks, and how far along each project is.  
 
-### ✅ **Task Management**  
-- Add tasks inside projects with the following details:  
-   - **Priority**: Low, Medium, or High.  
-   - **Due Date**: Set deadlines to stay organized.  
-   - **Status**: Backlog, To do, In progress, In review and Done. Team admins can change these in Team settings.  
-   - **Labels**: Tag tasks, and filter boards by label.  
-- **Repeating tasks**: finishing one creates the next, with its subtasks and next due date.  
-- **Files**: up to 10 MB each, 20 per task and 100 MB per team.  
-- Break a task into **subtasks**, and mark what it is **blocked by**.  
+### ✅ **Tasks**  
+- Give a task a description, status, priority, assignee, due date and labels.  
+- Break it into **subtasks**, and mark what it is **blocked by**.  
+- Make it **repeat**: finishing it creates the next one, with its subtasks and next due date.  
+- Attach **files**: up to 10 MB each, 20 per task and 100 MB per team.  
+- Every task has its own page and a short ID such as `WEBS-42`, and can move to another project.  
+
+### 🗂️ **Boards**  
+- See **My tasks**, **All tasks** or a single project, with a column for each status.  
+- Drag cards between columns, or add a task straight into one.  
+- Filter by due date, status, priority, label, assignee or blocked. Filters are kept in the address, so you can bookmark a view.  
+- Sort by due date, priority, newest or name, or arrange cards by hand.  
+- Tasks finished more than two weeks ago are tucked away under "Show older".  
+
+### 🚀 **Projects**  
+- Give each project a name, description and icon, and mark favourites to keep them at the top.  
+
+### 🔍 **Search**  
+- Press **⌘K** (or **Ctrl K**) to find any task or project in all of your teams.  
 
 ### 💬 **Discussion**  
-- Descriptions and comments support formatting, @mentions and images (paste, drop or upload, up to 5 MB).  
-- Each task shows who changed what, and when.  
-- Notifications for assignments, mentions, comments and due dates.  
+- Write comments and descriptions with formatting, @mentions and images (paste, drop or upload, up to 5 MB each).  
+- See who changed what on a task, and when.  
+- Get notified in the app about assignments, mentions, comments and due dates. Read or clear notifications one at a time, with undo.  
 
 ### 👥 **Teams**  
-- Projects belong to a team, and only its members can see them.  
-- Admins invite people with a link, manage roles and delete projects.  
+- Projects belong to a team, and only its members can see them. You can be in several teams.  
+- Admins invite people with a link, manage roles, delete projects, and choose the team's statuses.  
+- Labels are shared by all of a team's projects.  
 
-### 🗓️ **Task Views**  
-- **Dashboard** (click TaskNest at the top): Your late, due and started tasks, and how each project is going.  
-- **Search** (⌘K or Ctrl K) finds tasks and projects in all of your teams.  
-- Every view is a drag-and-drop board with search, filters and sorting.  
-- Each task has its own page and a short ID such as `WEBS-42`.  
-- **My Tasks**: Everything assigned to you, with a count of what's late.  
-- **All Tasks**: Everything in the team.  
-- Filter any board by due date, status, priority, label, assignee or blocked. The filters are in the address, so you can bookmark them.  
-- Tasks finished more than two weeks ago are tucked away under "Show older".  
-- Sort by **Manual** to arrange cards by hand.  
+### 🔐 **Accounts**  
+- Sign up with an email and password, or with Google once it is [switched on](#google-login-optional).  
 
 ---
 
@@ -115,21 +117,3 @@ Make sure you have the following installed:
 ### Running the Tests
     npm test        (in backend; needs MongoDB running, uses its own `tasknest_test` database)
     npm test        (in frontend; checks each part of the screen with made-up data, so nothing else needs to run)
-
-
-
-## **Features** 📝  
-
-- **Add a Project**:  
-  Create a new project to manage tasks.  
-
-- **Add Tasks**:  
-  Set task name, description, priority, due date, and status.  
-
-- **View Tasks**:  
-  - **My Tasks** and **All Tasks**, with filters for due date, status, priority and assignee.  
-
-- **Update or Delete Projects** as required.  
-- **Update or Delete Tasks** as required.  
-
-  
