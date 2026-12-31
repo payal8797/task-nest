@@ -103,7 +103,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
         const saved = localStorage.getItem(SORT_STORAGE_KEY);
         return SORTS[saved] ? saved : 'due';
     });
-    const [adding, setAdding] = useState(false);
+    const [adding, setAdding] = useState({ open: false }); // status: the column it was opened from, if any
     const { user, teams } = useApp();
     const team = teams.find((t) => t._id === teamId);
     const { statuses, labels } = team;
@@ -197,8 +197,10 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
         moveTask(dragged, status, positionBetween(others[index - 1], others[index]));
     };
 
+    const closeAdding = () => setAdding((prev) => ({ ...prev, open: false }));
+
     const handleCreated = async () => {
-        setAdding(false);
+        closeAdding();
         refreshOverdue();
         try {
             setTasks(await load());
@@ -229,6 +231,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
         .map((t) => withStatus(t, statuses))
         .filter((t) => matches(t, activeFilters))
         .sort(SORTS[sort].compare);
+    const canAdd = Boolean(projectId || projects.length);
     const filtering = Object.values(activeFilters).some(Boolean);
     const columns = statuses.filter((s) => !filters.status || s.key === filters.status);
 
@@ -242,8 +245,8 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
                     </div>
                     {description && <p>{description}</p>}
                 </div>
-                <Button type="primary" icon={<PlusOutlined />} disabled={!projectId && !projects.length}
-                    title={!projectId && !projects.length ? 'Create a project first' : undefined} onClick={() => setAdding(true)}>
+                <Button type="primary" icon={<PlusOutlined />} disabled={!canAdd}
+                    title={canAdd ? undefined : 'Create a project first'} onClick={() => setAdding({ open: true })}>
                     Add task
                 </Button>
             </header>
@@ -304,10 +307,16 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
                                     setDropTarget(null);
                                 }}
                             >
-                                <h2 className="column-heading">
-                                    <StatusIcon status={status} statuses={statuses} />
-                                    {status.name} <span>{group.length}</span>
-                                </h2>
+                                <div className="column-top">
+                                    <h2 className="column-heading">
+                                        <StatusIcon status={status} statuses={statuses} />
+                                        {status.name} <span>{group.length}</span>
+                                    </h2>
+                                    <Button type="text" size="small" icon={<PlusOutlined />} disabled={!canAdd}
+                                        aria-label={`Add task to ${status.name}`}
+                                        title={canAdd ? `Add task to ${status.name}` : 'Create a project first'}
+                                        onClick={() => setAdding({ open: true, status: status.key })} />
+                                </div>
                                 <div className="column-cards">
                                     {group.map((task, index) => (
                                         <TaskCard
@@ -348,13 +357,14 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
                 </div>
             )}
             <AddTaskModal
-                open={adding}
+                open={adding.open}
+                defaultStatus={adding.status}
                 projectId={projectId}
                 projects={projects}
                 members={members}
                 team={team}
                 defaultAssignee={onlyMine ? user._id : undefined}
-                onClose={() => setAdding(false)}
+                onClose={closeAdding}
                 onCreated={handleCreated}
             />
         </div>

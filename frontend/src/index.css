@@ -168,8 +168,10 @@ button:focus-visible {
   transition: background-color 120ms;
 }
 .column-over { background: var(--egg-soft); box-shadow: inset 0 0 0 2px var(--teal); }
+.column-top { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 16px; }
+.column-top .ant-btn { color: var(--muted); }
 .column-heading {
-  display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px;
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0;
   font-size: 14px; font-weight: 650;
 }
 .column-heading span { color: var(--muted); font-weight: 500; }
