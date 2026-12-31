@@ -18,6 +18,7 @@
 ### 💬 **Discussion**  
 - Descriptions and comments support formatting, @mentions and images (paste, drop or upload, up to 5 MB).  
 - Each task shows who changed what, and when.  
+- Notifications for assignments, mentions, comments and due dates.  
 
 ### 👥 **Teams**  
 - Projects belong to a team, and only its members can see them.  

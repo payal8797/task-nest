@@ -39,4 +39,8 @@ const recordChanges = async (before, task, actor, statusesBefore, statusesAfter)
     );
 };
 
-module.exports = { snapshot, recordChanges };
+// Records the same change on many tasks, for changes made to a whole team at once
+const recordForAll = (taskIds, actor, field, from, to) =>
+    Activity.insertMany(taskIds.map((task) => ({ task, actor, field, from, to })));
+
+module.exports = { snapshot, recordChanges, recordForAll };

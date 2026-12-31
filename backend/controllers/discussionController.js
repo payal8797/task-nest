@@ -1,8 +1,10 @@
 const Comment = require('../models/Comment');
 const Activity = require('../models/Activity');
 const Attachment = require('../models/Attachment');
+const Notification = require('../models/Notification');
 const Task = require('../models/Task');
 const handleError = require('../utils/handleError');
+const { notify } = require('../utils/notify');
 const { readRichText } = require('../utils/richText');
 const { findProject, findTeam, isAdmin } = require('../utils/access');
 
@@ -67,6 +69,13 @@ const addComment = withTask(async (req, res) => {
     const content = readBody(req, res);
     if (!content) return;
     const comment = await Comment.create({ ...content, task: req.task._id, author: req.user._id });
+
+    const about = { actor: req.user._id, team: req.team, task: req.task, comment };
+    const mentioned = await notify({ ...about, type: 'mentioned', to: comment.mentions });
+    // Everyone involved in the task, unless the mention already told them
+    const involved = [req.task.assignee, req.task.createdBy, ...(await Comment.distinct('author', { task: req.task._id }))];
+    await notify({ ...about, type: 'commented', to: involved.filter((id) => !mentioned.includes(String(id))) });
+
     res.status(201).json(await comment.populate('author', 'name'));
 });
 
@@ -77,8 +86,17 @@ const editComment = withComment(async (req, res) => {
     }
     const content = readBody(req, res);
     if (!content) return;
+    const alreadyTold = req.comment.mentions.map(String);
     req.comment.set({ ...content, editedAt: new Date() });
     await req.comment.save();
+    await notify({
+        type: 'mentioned',
+        actor: req.user._id,
+        team: req.team,
+        task: req.task,
+        comment: req.comment,
+        to: content.mentions.filter((id) => !alreadyTold.includes(id)),
+    });
     res.json(await req.comment.populate('author', 'name'));
 });
 
@@ -87,6 +105,7 @@ const deleteComment = withComment(async (req, res) => {
     if (!req.comment.author.equals(req.user._id) && !isAdmin(req, req.team)) {
         return res.status(403).json({ message: 'You can only delete your own comments' });
     }
+    await Notification.deleteMany({ comment: req.comment._id });
     await req.comment.deleteOne();
     res.json({ message: 'Comment deleted' });
 });

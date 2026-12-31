@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Button, Input, Modal, Result, Space, Spin, message } from 'antd';
 import { DeleteOutlined, EditOutlined, LinkOutlined } from '@ant-design/icons';
 import { fetchTimeline } from '../api/discussionAPI';
@@ -10,6 +10,7 @@ import TaskProperties from '../components/TaskProperties';
 import Timeline from '../components/Timeline';
 import { withStatus } from '../components/taskOptions';
 import { useApp } from '../context/AppContext';
+import { useNotifications } from '../context/Notifications';
 import { useTeamData } from '../context/TeamData';
 
 // The task's name, edited in place. Saves on Enter or when you click away; Escape undoes.
@@ -86,6 +87,8 @@ const TaskDetails = () => {
     const navigate = useNavigate();
     const { user, teams } = useApp();
     const { refreshOverdue } = useTeamData();
+    const { items: notifications, markRead } = useNotifications();
+    const linkedId = useLocation().hash.slice(1);
     const [task, setTask] = useState(null);
     const [timeline, setTimeline] = useState({ comments: [], activity: [] });
     const [members, setMembers] = useState([]);
@@ -124,6 +127,20 @@ const TaskDetails = () => {
         window.addEventListener('focus', refresh);
         return () => window.removeEventListener('focus', refresh);
     }, [taskId, reloadTimeline]);
+
+    // Seeing the task counts as reading its notifications. New ones that arrive while it is
+    // open also bring in the comment they are about.
+    const hasUnread = notifications.some((n) => !n.readAt && n.task._id === taskId);
+    useEffect(() => {
+        if (!hasUnread) return;
+        markRead({ task: taskId });
+        reloadTimeline().catch(() => {});
+    }, [hasUnread, taskId, markRead, reloadTimeline]);
+
+    // Coming from a notification about a comment: go to that comment
+    useEffect(() => {
+        if (taskId && linkedId) document.getElementById(linkedId)?.scrollIntoView({ block: 'center' });
+    }, [taskId, linkedId]);
 
     // Throws if the server refuses, so an editor can stay open
     const save = async (changes) => {
@@ -194,7 +211,7 @@ const TaskDetails = () => {
                     <Description task={task} members={members} onSave={(descriptionDoc) => save({ descriptionDoc })} />
                 </div>
                 <TaskProperties task={withStatus(task, statuses)} statuses={statuses} members={members} onChange={saveNow} />
-                <Timeline task={task} timeline={timeline} user={user} isAdmin={role === 'admin'} members={members} onChange={reloadTimeline} />
+                <Timeline task={task} timeline={timeline} linkedId={linkedId} user={user} isAdmin={role === 'admin'} members={members} onChange={reloadTimeline} />
             </div>
         </div>
     );

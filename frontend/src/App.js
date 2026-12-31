@@ -4,6 +4,7 @@ import { ConfigProvider, Result } from 'antd';
 import { theme } from './theme';
 import { AppProvider, useApp } from './context/AppContext';
 import MainLayout from './components/Layout';
+import { NotificationsProvider } from './context/Notifications';
 import { TeamDataProvider } from './context/TeamData';
 import ProjectDetails from './pages/ProjectDetails';
 import TaskView from './pages/TaskView';
@@ -48,9 +49,11 @@ function App() {
             <AppProvider>
                 <Router>
                     <TeamDataProvider>
-                        <MainLayout>
-                            <Pages />
-                        </MainLayout>
+                        <NotificationsProvider>
+                            <MainLayout>
+                                <Pages />
+                            </MainLayout>
+                        </NotificationsProvider>
                     </TeamDataProvider>
                 </Router>
             </AppProvider>

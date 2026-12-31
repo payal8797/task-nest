@@ -4,6 +4,7 @@ const projectRoutes = require('./routes/projectRoutes');
 const taskRoutes = require('./routes/taskRoutes');
 const teamRoutes = require('./routes/teamRoutes');
 const discussionRoutes = require('./routes/discussionRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 const requireAuth = require('./middleware/auth');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -15,6 +16,7 @@ app.use(cors()); // Enable CORS for all requests
 app.use('/api', requireAuth); // Everything requires a logged-in user
 app.use('/api', teamRoutes);
 app.use('/api', discussionRoutes);
+app.use('/api/notifications', notificationRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
 

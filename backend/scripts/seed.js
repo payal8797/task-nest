@@ -12,6 +12,9 @@ const User = require('../models/User');
 const Team = require('../models/Team');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
+const Comment = require('../models/Comment');
+const { recordForAll } = require('../utils/activity');
+const { notify } = require('../utils/notify');
 const deleteTasks = require('../utils/deleteTasks');
 const { generateProjectKey, nextTaskKey } = require('../utils/keys');
 const { DEFAULT_STATUSES } = require('../utils/statuses');
@@ -167,6 +170,36 @@ const addProjects = async (projects, team, people) => {
     return count;
 };
 
+// Conversations on your tasks: [task name, who, what they say, mention you?]
+const COMMENTS = [
+    ['Write homepage copy', 'maya', 'The headline is strong. Could we lead with the customer quote instead?', true],
+    ['Write homepage copy', 'lena', 'I have room for about 20 words above the fold.', false],
+    ['Wrong date shown in some time zones', 'omar', 'I can reproduce this with my laptop set to Los Angeles.', false],
+    ['Export fails for files over 10 MB', 'ravi', 'Ready for review. The upload limit was set in two places.', true],
+];
+
+const addConversations = async (team, people, me) => {
+    const projectIds = await Project.distinct('_id', { team: team._id });
+    const taskCalled = (name) => Task.findOne({ project: { $in: projectIds }, name });
+
+    const handedOver = await taskCalled('Book the venue');
+    await recordForAll([handedOver._id], people.maya, 'assignee', PEOPLE.maya, me.name);
+    await notify({ type: 'assigned', to: [me._id], actor: people.maya, team, task: handedOver });
+
+    for (const [taskName, who, text, mentionsMe] of COMMENTS) {
+        const task = await taskCalled(taskName);
+        const mention = { type: 'mention', attrs: { id: String(me._id), label: me.name } };
+        const content = [...(mentionsMe ? [mention] : []), { type: 'text', text: mentionsMe ? ` ${text}` : text }];
+        const comment = await Comment.create({
+            task: task._id,
+            author: people[who],
+            body: { type: 'doc', content: [{ type: 'paragraph', content }] },
+            mentions: mentionsMe ? [me._id] : [],
+        });
+        await notify({ type: mentionsMe ? 'mentioned' : 'commented', to: [me._id], actor: people[who], team, task, comment });
+    }
+};
+
 const seed = async (email) => {
     const me = await findMe(email);
     await clean();
@@ -195,6 +228,7 @@ const seed = async (email) => {
 
     const mine = await addProjects(MY_PROJECTS, myTeam, people);
     const other = await addProjects(OTHER_PROJECTS, otherTeam, people);
+    await addConversations(myTeam, people, me);
     console.log(`"${myTeam.name}": ${MY_PROJECTS.length} projects, ${mine} tasks`);
     console.log(`"${otherTeam.name}": ${OTHER_PROJECTS.length} project, ${other} tasks`);
 };

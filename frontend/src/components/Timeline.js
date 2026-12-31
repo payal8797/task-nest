@@ -1,18 +1,11 @@
 import React, { useState } from 'react';
 import { Button, Dropdown, Modal, message } from 'antd';
 import { MoreOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
-import relativeTime from 'dayjs/plugin/relativeTime';
 import { addComment, deleteComment, editComment } from '../api/discussionAPI';
+import Ago from './Ago';
 import { Person } from './bits';
 import { RichEditor, RichView } from './RichText';
 import { PRIORITIES, formatDate } from './taskOptions';
-
-dayjs.extend(relativeTime);
-
-const Ago = ({ date }) => (
-    <time dateTime={date} title={dayjs(date).format('D MMMM YYYY, HH:mm')}>{dayjs(date).fromNow()}</time>
-);
 
 const priorityName = (value) => PRIORITIES.find((p) => p.value === value)?.label ?? value;
 
@@ -30,7 +23,7 @@ export const describeChange = ({ field, from, to }) => {
     }
 };
 
-const Comment = ({ comment, user, isAdmin, members, taskId, onChange }) => {
+const Comment = ({ comment, isLinked, user, isAdmin, members, taskId, onChange }) => {
     const [editing, setEditing] = useState(false);
     const isOwn = comment.author?._id === user._id;
 
@@ -56,7 +49,7 @@ const Comment = ({ comment, user, isAdmin, members, taskId, onChange }) => {
     ];
 
     return (
-        <li className="comment">
+        <li id={`comment-${comment._id}`} className={`comment${isLinked ? ' linked' : ''}`}>
             <Person person={comment.author} />
             <div className="comment-main">
                 <div className="comment-top">
@@ -92,8 +85,9 @@ const Comment = ({ comment, user, isAdmin, members, taskId, onChange }) => {
 };
 
 // Comments and changes to a task in one list, oldest first.
-// timeline: { comments, activity }; onChange: reloads it
-const Timeline = ({ task, timeline, user, isAdmin, members, onChange }) => {
+// timeline: { comments, activity }; onChange: reloads it;
+// linkedId: element ID of a comment to point out, from the address
+const Timeline = ({ task, timeline, linkedId, user, isAdmin, members, onChange }) => {
     const entries = [
         ...timeline.comments.map((comment) => ({ at: comment.createdAt, comment })),
         ...timeline.activity.map((change) => ({ at: change.createdAt, change })),
@@ -111,7 +105,7 @@ const Timeline = ({ task, timeline, user, isAdmin, members, onChange }) => {
                 </li>
                 {entries.map(({ comment, change }) =>
                     comment ? (
-                        <Comment key={comment._id} comment={comment} user={user} isAdmin={isAdmin} members={members} taskId={task._id} onChange={onChange} />
+                        <Comment key={comment._id} comment={comment} isLinked={linkedId === `comment-${comment._id}`} user={user} isAdmin={isAdmin} members={members} taskId={task._id} onChange={onChange} />
                     ) : (
                         <li key={change._id} className="change">
                             <Person person={change.actor} />

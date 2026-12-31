@@ -94,6 +94,29 @@ button:focus-visible {
 }
 .sidebar-user span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 
+/* ---------- Notifications ---------- */
+
+.sidebar-brand { display: flex; align-items: center; justify-content: space-between; }
+.topbar .bell { margin-left: auto; }
+.bell.ant-btn { position: relative; font-size: 17px; }
+.bell-count {
+  position: absolute; top: 0; right: -3px; min-width: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px;
+  color: #fff; background: var(--rust); font-size: 11px; line-height: 17px; font-weight: 600; text-align: center;
+}
+.notifications { width: min(380px, calc(100vw - 24px)); }
+.notifications header { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); }
+.notifications h2 { font-size: 15px; font-weight: 650; }
+.notifications ol { max-height: min(460px, 65vh); margin: 0; padding: 6px; overflow-y: auto; list-style: none; }
+.notifications a { display: flex; align-items: flex-start; gap: 10px; padding: 9px 10px; border-radius: 8px; color: var(--muted); }
+.notifications a:hover { background: var(--column); }
+.notifications a.unread { color: var(--ink); }
+.notifications a strong { font-weight: 600; }
+.notifications .due-icon { display: grid; place-items: center; flex: none; width: 24px; height: 28px; color: var(--rust); font-size: 18px; }
+.notification-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notification-text small { display: block; margin-top: 1px; color: var(--muted); font-size: 12.5px; }
+.unread-dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--teal); }
+.notifications > p { padding: 28px 24px; text-align: center; color: var(--muted); }
+
 /* ---------- Small pieces ---------- */
 
 .person {
@@ -157,9 +180,9 @@ button:focus-visible {
   margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.45; overflow-wrap: anywhere;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 }
-.task-card-meta { display: flex; align-items: center; gap: 14px; margin-top: 10px; font-size: 13px; }
+.task-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; font-size: 13px; }
 .task-card-meta .person { margin-left: auto; }
-.comment-count { color: var(--muted); }
+.comment-count { color: var(--muted); white-space: nowrap; }
 .due { color: var(--muted); white-space: nowrap; }
 .due-today { color: var(--teal); font-weight: 600; }
 .due-late { color: var(--rust); font-weight: 600; }
@@ -254,6 +277,7 @@ button:focus-visible {
 .change strong { color: var(--ink); font-weight: 600; }
 .change .person { width: 20px; height: 23px; margin: 0 2px; font-size: 10px; }
 .comment { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; }
+.comment.linked { margin: 0 -12px; padding: 10px 12px; border-radius: 10px; background: var(--egg-soft); }
 .comment > .person { margin-top: 2px; }
 .comment-main { flex: 1; min-width: 0; }
 .comment-top { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--muted); font-size: 13px; }

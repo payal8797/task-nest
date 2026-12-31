@@ -131,6 +131,9 @@ test('statuses can be renamed, reordered, added and removed without losing tasks
     assert.equal(saved.body.statuses[0].key, 'todo');
     assert.equal((await ann.call('GET', `/tasks/${inReview._id}`)).body.status, 'inprogress');
 
+    const { activity } = (await ann.call('GET', `/tasks/${inReview._id}/timeline`)).body;
+    assert.deepEqual(activity.map((a) => [a.field, a.from, a.to]), [['status', 'In review', 'In progress']]);
+
     const testing = saved.body.statuses[3].key;
     assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { status: testing })).body.status, testing);
     assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { status: 'review' })).status, 400);
@@ -297,9 +300,77 @@ test('images: real images only, private to the team, deleted with the task', asy
     await ann.call('POST', `/tasks/${task._id}/comments`, { body: doc(text('x')) });
     await ann.call('PUT', `/tasks/${task._id}`, { name: 'Renamed' });
     await ann.call('DELETE', `/tasks/${task._id}`);
-    for (const name of ['Attachment', 'Comment', 'Activity']) {
+    for (const name of ['Attachment', 'Comment', 'Activity', 'Notification']) {
         assert.equal(await mongoose.model(name).countDocuments({ task: task._id }), 0, name);
     }
+});
+
+const inbox = async (who, endOfDay = new Date(Date.now() + 3600e3)) => {
+    const { body } = await who.call('GET', `/notifications?endOfDay=${endOfDay.toISOString()}`);
+    return { ...body, summary: body.items.map((n) => [n.type, n.actor?.name ?? null, n.task.name].join('|')).reverse() };
+};
+
+test('notifies the right people once, and never about their own actions', async () => {
+    const [ann, bob, cat, eve] = [await person('n-ann'), await person('n-bob'), await person('n-cat'), await person('n-eve')];
+    await join(ann, bob);
+    await join(ann, cat);
+    const project = await addProject(ann, 'Notify');
+    const mention = (who) => ({ type: 'mention', attrs: { id: who.id, label: 'x' } });
+
+    const task = await addTask(ann, project, { name: 'T', assignee: bob.id });
+    await ann.call('PUT', `/tasks/${task._id}`, { priority: 'high', assignee: bob.id }); // Same assignee
+    await ann.call('PUT', `/tasks/${task._id}`, { descriptionDoc: doc(mention(cat), mention(ann), mention(eve)) });
+    await ann.call('PUT', `/tasks/${task._id}`, { descriptionDoc: doc(mention(cat), text(' again')) });
+    const path = `/tasks/${task._id}/comments`;
+    const comment = (await cat.call('POST', path, { body: doc(text('Hi '), mention(bob)) })).body;
+    await cat.call('PUT', `/comments/${comment._id}`, { body: doc(text('Hey '), mention(bob)) });
+    await bob.call('POST', path, { body: doc(text('Ok')) });
+
+    assert.deepEqual((await inbox(bob)).summary, ['assigned|n-ann|T', 'mentioned|n-cat|T']);
+    assert.deepEqual((await inbox(cat)).summary, ['mentioned|n-ann|T', 'commented|n-bob|T']);
+    assert.deepEqual((await inbox(ann)).summary, ['commented|n-cat|T', 'commented|n-bob|T']);
+    assert.deepEqual((await inbox(eve)).summary, []);
+
+    // Reading: one, by task, all, and never someone else's
+    const [newest] = (await inbox(bob)).items;
+    await ann.call('POST', '/notifications/read', { id: newest._id });
+    assert.equal((await inbox(bob)).unread, 2);
+    await bob.call('POST', '/notifications/read', { id: newest._id });
+    assert.equal((await inbox(bob)).unread, 1);
+    await bob.call('POST', '/notifications/read', { task: task._id });
+    assert.equal((await inbox(bob)).unread, 0);
+    assert.equal((await bob.call('POST', '/notifications/read', {})).status, 400);
+    assert.equal((await inbox(ann)).unread, 2);
+    await ann.call('POST', '/notifications/read', { all: true });
+    assert.equal((await inbox(ann)).unread, 0);
+
+    // Deleted comments and former members
+    await cat.call('DELETE', `/comments/${comment._id}`);
+    assert.deepEqual((await inbox(bob)).summary, ['assigned|n-ann|T']);
+    await ann.call('DELETE', `/teams/${ann.team}/members/${bob.id}`);
+    assert.deepEqual((await inbox(bob)).summary, []);
+    const { activity } = (await ann.call('GET', `/tasks/${task._id}/timeline`)).body;
+    assert.deepEqual([activity.at(-1).field, activity.at(-1).from, activity.at(-1).to], ['assignee', 'n-bob', null]);
+});
+
+test('due reminders appear once, and go away when no longer true', async () => {
+    const ann = await person('due');
+    const project = await addProject(ann, 'Due');
+    const yesterday = new Date(Date.now() - 24 * 3600e3).toISOString();
+    const nextWeek = new Date(Date.now() + 7 * 24 * 3600e3).toISOString();
+    const late = await addTask(ann, project, { name: 'Late', assignee: ann.id, dueDate: yesterday });
+    await addTask(ann, project, { name: 'Later', assignee: ann.id, dueDate: nextWeek });
+    await addTask(ann, project, { name: 'Finished', assignee: ann.id, dueDate: yesterday, status: 'done' });
+    await addTask(ann, project, { name: 'Nobody', dueDate: yesterday });
+
+    await Promise.all([inbox(ann), inbox(ann), inbox(ann)]);
+    assert.deepEqual((await inbox(ann)).summary, ['due||Late']);
+    await ann.call('POST', '/notifications/read', { all: true });
+    assert.equal((await inbox(ann)).unread, 0); // Not raised again
+    assert.deepEqual((await inbox(ann, new Date(Date.now() + 30 * 24 * 3600e3))).summary, ['due||Late']); // Unlikely clock ignored
+
+    await ann.call('PUT', `/tasks/${late._id}`, { status: 'done' });
+    assert.deepEqual((await inbox(ann)).summary, []);
 });
 
 test('deleting a project or team deletes what is inside it, and nothing else', async () => {

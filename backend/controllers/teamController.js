@@ -2,6 +2,9 @@ const crypto = require('crypto');
 const Team = require('../models/Team');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
+const User = require('../models/User');
+const Notification = require('../models/Notification');
+const { recordForAll } = require('../utils/activity');
 const deleteTasks = require('../utils/deleteTasks');
 const handleError = require('../utils/handleError');
 const { findTeam, isAdmin } = require('../utils/access');
@@ -96,8 +99,12 @@ const updateStatuses = async (req, res) => {
             }
         }
         // Tasks move first, so a failure can't leave them in a status that no longer exists
-        for (const { key } of removed) {
-            if (kept.includes(moves[key])) await Task.updateMany(tasksIn(key), { status: moves[key] });
+        for (const { key, name } of removed) {
+            if (!kept.includes(moves[key])) continue;
+            const taskIds = await Task.distinct('_id', tasksIn(key));
+            await Task.updateMany({ _id: { $in: taskIds } }, { status: moves[key] });
+            const target = statuses.find((s) => s.key === moves[key]);
+            await recordForAll(taskIds, req.user._id, 'status', name, target.name);
         }
 
         team.statuses = statuses;
@@ -206,7 +213,11 @@ const removeMember = async (req, res) => {
 
         // Their tasks stay in the team, unassigned
         const projectIds = await Project.distinct('_id', { team: team._id });
-        await Task.updateMany({ project: { $in: projectIds }, assignee: userId }, { assignee: null });
+        const taskIds = await Task.distinct('_id', { project: { $in: projectIds }, assignee: userId });
+        await Task.updateMany({ _id: { $in: taskIds } }, { assignee: null });
+        const member = await User.findById(userId).select('name');
+        await recordForAll(taskIds, req.user._id, 'assignee', member?.name ?? null, null);
+        await Notification.deleteMany({ user: userId, team: team._id });
         res.json({ message: 'Member removed' });
     } catch (err) {
         handleError(res, err);

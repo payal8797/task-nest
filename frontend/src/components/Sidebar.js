@@ -7,7 +7,9 @@ import { createTeam } from '../api/teamAPI';
 import { useApp } from '../context/AppContext';
 import { useTeamData } from '../context/TeamData';
 import { Logo } from './Brand';
+import NotificationBell from './NotificationBell';
 import { Person } from './bits';
+import useIsDesktop from './useIsDesktop';
 import ProjectModal from './ProjectModal';
 
 const PAGES = [
@@ -19,6 +21,7 @@ const Sidebar = () => {
     const { user, teams, team, selectTeam, refresh, logout } = useApp();
     const { projects, refreshProjects, overdueCount, refreshOverdue } = useTeamData();
     const teamId = team?._id;
+    const isDesktop = useIsDesktop();
     const [teamMenuOpen, setTeamMenuOpen] = useState(false);
     const navigate = useNavigate();
     const { pathname } = useLocation();
@@ -84,7 +87,11 @@ const Sidebar = () => {
     return (
         <div className="sidebar">
             <div className="sidebar-top">
-                <Link to="/my-tasks" className="brand"><Logo />TaskNest</Link>
+                <div className="sidebar-brand">
+                    <Link to="/my-tasks" className="brand"><Logo />TaskNest</Link>
+                    {/* On small screens the bell is in the top bar, always in view */}
+                    {isDesktop && <NotificationBell placement="bottomLeft" />}
+                </div>
                 <Select
                     aria-label="Team"
                     placeholder="No team"

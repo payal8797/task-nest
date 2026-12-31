@@ -4,6 +4,7 @@ const Comment = require('../models/Comment');
 const deleteTasks = require('../utils/deleteTasks');
 const handleError = require('../utils/handleError');
 const { snapshot, recordChanges } = require('../utils/activity');
+const { notify } = require('../utils/notify');
 const { readRichText } = require('../utils/richText');
 const { nextTaskKey } = require('../utils/keys');
 const { initialStatus } = require('../utils/statuses');
@@ -53,8 +54,20 @@ const checkAgainstTeam = async (req, task) => {
     return null;
 };
 
-const teamStatuses = async (req, projectId) =>
-    findTeam(req, (await findProject(req, projectId)).team).statuses;
+const teamOf = async (req, projectId) => findTeam(req, (await findProject(req, projectId)).team);
+
+// Tells people they were given a task or mentioned in its description.
+// before: the task's snapshot, or {} for a new task
+const notifyAbout = async (req, before, task, team) => {
+    const about = { actor: req.user._id, team, task };
+    const isNewAssignee = task.assignee && String(task.assignee) !== String(before.assignee);
+    const assigned = await notify({ ...about, type: 'assigned', to: isNewAssignee ? [task.assignee] : [] });
+
+    const mentionsIn = (doc) => readRichText(doc)?.mentions ?? [];
+    const alreadyTold = [...mentionsIn(before.descriptionDoc), ...assigned];
+    const mentioned = mentionsIn(task.descriptionDoc).filter((id) => !alreadyTold.includes(id));
+    await notify({ ...about, type: 'mentioned', to: mentioned });
+};
 
 // Finds a task in the user's teams, or null
 const findTask = async (req, filter) => {
@@ -95,6 +108,7 @@ const createTask = async (req, res) => {
 
         task.key = await nextTaskKey(task.project);
         await task.save();
+        await notifyAbout(req, {}, task, await teamOf(req, task.project));
         res.status(201).json(await task.populate(RELATIONS));
     } catch (err) {
         handleError(res, err);
@@ -132,7 +146,7 @@ const updateTask = async (req, res) => {
         if (!task) return res.status(404).json({ message: 'Task not found' });
 
         const before = snapshot(task);
-        const statusesBefore = await teamStatuses(req, task.project);
+        const teamBefore = await teamOf(req, task.project);
         const invalid = applyFields(task, req.body);
         if (invalid) return res.status(400).json({ message: invalid });
         await task.validate();
@@ -145,8 +159,9 @@ const updateTask = async (req, res) => {
         if (task.isModified('project')) task.key = await nextTaskKey(task.project);
 
         await task.save();
-        const statusesAfter = await teamStatuses(req, task.project);
-        await recordChanges(before, task, req.user._id, statusesBefore, statusesAfter);
+        const team = await teamOf(req, task.project);
+        await recordChanges(before, task, req.user._id, teamBefore.statuses, team.statuses);
+        await notifyAbout(req, before, task, team);
         res.json(await task.populate(RELATIONS));
     } catch (err) {
         handleError(res, err);
