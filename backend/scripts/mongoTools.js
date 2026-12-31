@@ -2,7 +2,16 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const dotenv = require('dotenv');
 const mongoose = require('mongoose');
+
+dotenv.config({ path: ['.env.local', '.env'].map((f) => path.join(__dirname, '..', f)), quiet: true });
+
+const FOLDER = process.env.BACKUP_FOLDER || path.join(__dirname, '..', 'backups');
+
+// File names start with the date, so sorting by name puts the newest last
+const listBackups = () =>
+    fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER).filter((f) => /^tasknest-.*\.archive\.gz$/.test(f)).sort() : [];
 
 // Describes the database at an address: { uri, name, counts: { collection: documents } }.
 // The name can be left out of an address, so it is asked for.
@@ -41,4 +50,4 @@ const run = (tool, uri, args) => {
     }
 };
 
-module.exports = { inspect, total, run };
+module.exports = { FOLDER, listBackups, inspect, total, run };

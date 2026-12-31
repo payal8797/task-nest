@@ -10,6 +10,8 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "backup": "node scripts/backup.js",
+    "backup:auto": "node scripts/scheduleBackup.js",
+    "backup:auto:off": "node scripts/scheduleBackup.js --off",
     "restore": "node scripts/restore.js",
     "seed": "node scripts/seed.js",
     "seed:clean": "node scripts/seed.js --clean"

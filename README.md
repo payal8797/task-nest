@@ -97,6 +97,7 @@ Make sure you have the following installed:
 
 ### Backups
     npm run backup      (in backend; saves the live database to backend/backups)
+    npm run backup:auto (in backend; does that every day, on a Mac. Turn off with backup:auto:off)
     npm run restore     (in backend; puts the newest backup into an empty local database)
 
     Both need MongoDB's database tools (`brew install mongodb/brew/mongodb-database-tools`), and `backup`

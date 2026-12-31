@@ -6,15 +6,10 @@
 // It goes to "tasknest_restored" on your computer, unless RESTORE_MONGODB_URI says otherwise.
 const fs = require('fs');
 const path = require('path');
-const dotenv = require('dotenv');
-const { inspect, total, run } = require('./mongoTools');
-
-dotenv.config({ path: ['.env.local', '.env'].map((f) => path.join(__dirname, '..', f)) });
-
-const FOLDER = path.join(__dirname, '..', 'backups');
+const { FOLDER, listBackups, inspect, total, run } = require('./mongoTools');
 
 const newestBackup = () => {
-    const files = fs.existsSync(FOLDER) ? fs.readdirSync(FOLDER).filter((f) => f.endsWith('.archive.gz')).sort() : [];
+    const files = listBackups();
     if (!files.length) throw new Error('There are no backups yet. Run: npm run backup');
     return path.join(FOLDER, files.at(-1));
 };
