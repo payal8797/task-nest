@@ -48,7 +48,10 @@ const imagesIn = (transfer) => [...(transfer?.files || [])].filter((file) => fil
 
 // onSubmit(doc): saves; the editor stays open, with its text, if it throws
 // onCancel: optional. clearOnSubmit: empties the editor, for writing another comment
-export const RichEditor = ({ label, doc, placeholder, members, taskId, submitLabel, onSubmit, onCancel, autoFocus, clearOnSubmit }) => {
+// submitLabel: leave it out to have no button, for an editor that is part of a form
+// onChange(doc): optional; doc is undefined when empty. addImage(file): resolves to { _id }
+export const RichEditor = ({ label, doc, placeholder, members, taskId, submitLabel, onSubmit, onCancel, onChange, autoFocus, clearOnSubmit,
+    addImage = (file) => uploadImage(taskId, file) }) => {
     const membersRef = useRef(members);
     membersRef.current = members;
     const fileInput = useRef(null);
@@ -63,6 +66,7 @@ export const RichEditor = ({ label, doc, placeholder, members, taskId, submitLab
         extensions,
         content: doc,
         autofocus: autoFocus ? 'end' : false,
+        onUpdate: ({ editor: e }) => actions.current.changed(e.isEmpty ? undefined : e.getJSON()),
         editorProps: {
             attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label },
             handlePaste: (view, event) => {
@@ -87,6 +91,8 @@ export const RichEditor = ({ label, doc, placeholder, members, taskId, submitLab
         },
     });
 
+    actions.current.changed = (value) => onChange?.(value);
+
     const state = useEditorState({
         editor,
         selector: ({ editor: e }) => ({
@@ -107,7 +113,7 @@ export const RichEditor = ({ label, doc, placeholder, members, taskId, submitLab
             }
             setUploading((n) => n + 1);
             try {
-                const { _id } = await uploadImage(taskId, file);
+                const { _id } = await addImage(file);
                 if (editor.isDestroyed) return;
                 const at = Math.min(position ?? editor.state.selection.to, editor.state.doc.content.size);
                 const alt = file.name.replace(/\.\w+$/, '');
@@ -169,13 +175,15 @@ export const RichEditor = ({ label, doc, placeholder, members, taskId, submitLab
                         e.target.value = ''; // So the same file can be chosen again
                     }}
                 />
-                <span className="rich-submit">
-                    {onCancel && <Button size="small" type="text" onClick={onCancel}>Cancel</Button>}
-                    <Button size="small" type="primary" loading={saving} disabled={uploading > 0 || (clearOnSubmit && state.isEmpty)}
-                        onClick={() => actions.current.submit()}>
-                        {submitLabel}
-                    </Button>
-                </span>
+                {submitLabel && (
+                    <span className="rich-submit">
+                        {onCancel && <Button size="small" type="text" onClick={onCancel}>Cancel</Button>}
+                        <Button size="small" type="primary" loading={saving} disabled={uploading > 0 || (clearOnSubmit && state.isEmpty)}
+                            onClick={() => actions.current.submit()}>
+                            {submitLabel}
+                        </Button>
+                    </span>
+                )}
             </div>
         </div>
     );

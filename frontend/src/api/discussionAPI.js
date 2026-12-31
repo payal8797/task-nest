@@ -21,3 +21,14 @@ export const loadImage = (imageId) => {
     }
     return imageUrls.get(imageId);
 };
+
+// Images added before their task exists. They stay in this tab, with an ID of their own,
+// until the task is created.
+const heldFiles = new Map();
+export const holdImage = async (file) => {
+    const _id = `held-${heldFiles.size + 1}`;
+    heldFiles.set(_id, file);
+    imageUrls.set(_id, Promise.resolve(URL.createObjectURL(file)));
+    return { _id };
+};
+export const heldFile = (imageId) => heldFiles.get(imageId);

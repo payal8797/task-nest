@@ -1,16 +1,33 @@
 import React from 'react';
 import { DatePicker, Form, Input, Select } from 'antd';
+import { holdImage } from '../api/discussionAPI';
 import LabelSelect from './LabelSelect';
+import { RichEditor } from './RichText';
 import { assigneeProps, priorityOptions, statusOptions } from './TaskProperties';
 
-// Form fields of the "Add task" dialog
-const TaskFields = ({ members, team }) => (
+// Escape inside the editor closes its list of people, so it shouldn't also close the dialog
+const DescriptionField = ({ value, onChange, members, onSubmit }) => (
+    <div onKeyDown={(e) => e.key === 'Escape' && e.stopPropagation()}>
+        <RichEditor
+            label="Description"
+            placeholder="Paste or drop images here, and type @ to mention someone."
+            doc={value}
+            members={members}
+            addImage={holdImage}
+            onChange={onChange}
+            onSubmit={onSubmit}
+        />
+    </div>
+);
+
+// Form fields of the "Add task" dialog. onSubmit: for Cmd/Ctrl + Enter in the description
+const TaskFields = ({ members, team, onSubmit }) => (
     <>
         <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Give the task a name' }]}>
             <Input />
         </Form.Item>
-        <Form.Item name="description" label="Description" extra="You can add images once the task is created.">
-            <Input.TextArea autoSize={{ minRows: 4 }} />
+        <Form.Item name="descriptionDoc" label="Description">
+            <DescriptionField members={members} onSubmit={onSubmit} />
         </Form.Item>
         <div className="task-properties">
             <Form.Item name="status" label="Status">

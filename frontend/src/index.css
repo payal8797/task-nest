@@ -284,6 +284,8 @@ button:focus-visible {
 
 .rich-image { display: block; }
 .rich-image img { display: block; max-width: 100%; max-height: 460px; width: auto; border: 1px solid var(--line); border-radius: 8px; }
+.ant-modal .rich-image img { max-height: 220px; }
+.ant-modal .rich-editor .rich-text { max-height: 40vh; }
 .rich-image.selected img { outline: 2px solid var(--teal); outline-offset: 2px; }
 .rich-image .ant-image-img { cursor: zoom-in; }
 .rich-image-note { display: block; padding: 24px; border-radius: 8px; text-align: center; color: var(--muted); background: var(--column); }

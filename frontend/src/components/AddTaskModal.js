@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Form, Modal, Select, message } from 'antd';
-import { createTask } from '../api/taskAPI';
+import { createTaskWithImages } from '../api/createTaskWithImages';
 import { initialStatus } from './taskOptions';
 import TaskFields, { toTaskData } from './TaskFields';
 
@@ -12,8 +12,12 @@ const AddTaskModal = ({ open, projectId, projects, members, team, defaultAssigne
     const handleSubmit = async (values) => {
         setSaving(true);
         try {
-            const task = await createTask({ project: projectId, ...toTaskData(values) });
-            message.success(`${task.key} created`);
+            const { task, failed } = await createTaskWithImages({ project: projectId, ...toTaskData(values) });
+            if (failed) {
+                message.warning(`${task.key} created, but ${failed === 1 ? 'an image' : `${failed} images`} could not be added. Open the task to try again.`, 8);
+            } else {
+                message.success(`${task.key} created`);
+            }
             onCreated(task);
         } catch (error) {
             message.error(error.message);
@@ -26,7 +30,9 @@ const AddTaskModal = ({ open, projectId, projects, members, team, defaultAssigne
         <Modal
             title="Add task"
             open={open}
-            onCancel={onClose}
+            onCancel={() => !saving && onClose()}
+            maskClosable={false} // A stray click shouldn't throw away what was written
+            width={600}
             okText="Create task"
             onOk={form.submit}
             confirmLoading={saving}
@@ -56,7 +62,7 @@ const AddTaskModal = ({ open, projectId, projects, members, team, defaultAssigne
                         />
                     </Form.Item>
                 )}
-                <TaskFields members={members} team={team} />
+                <TaskFields members={members} team={team} onSubmit={() => !saving && form.submit()} />
             </Form>
         </Modal>
     );

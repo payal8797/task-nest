@@ -237,7 +237,15 @@ const updateTask = async (req, res) => {
         if (!team._id.equals(teamBefore._id)) {
             await Task.updateMany({ blockedBy: task._id }, { $pull: { blockedBy: task._id } });
         }
-        await recordChanges(before, task, req.user._id, teamBefore, team);
+        // Images can only be uploaded once a task exists, so the page adds them right after
+        // creating it. That is not an edit worth mentioning in the history.
+        const isFinishing = req.body.finishesCreation === true && req.user._id.equals(task.createdBy)
+            && Date.now() - task.createdAt < 10 * 60 * 1000;
+        const { description, descriptionDoc } = task;
+        await recordChanges(
+            isFinishing ? { ...before, description, descriptionDoc } : before,
+            task, req.user._id, teamBefore, team
+        );
         await notifyAbout(req, before, task, team);
         res.json(await withLinks(task));
     } catch (err) {

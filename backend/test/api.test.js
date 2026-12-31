@@ -294,6 +294,18 @@ test('records who changed what, in words', async () => {
     ]);
 });
 
+test('adding images right after creating a task is not an edit in its history', async () => {
+    const [ann, bob] = [await person('f-ann'), await person('f-bob')];
+    await join(ann, bob);
+    const task = await addTask(ann, await addProject(ann, 'Finish'), { name: 'T', descriptionDoc: doc(text('Look')) });
+    const finish = (who, words) => who.call('PUT', `/tasks/${task._id}`, { descriptionDoc: doc(text(words)), finishesCreation: true });
+    const history = async () => (await ann.call('GET', `/tasks/${task._id}/timeline`)).body.activity.map((a) => a.field);
+    assert.equal((await finish(ann, 'Look here')).body.description, 'Look here');
+    assert.deepEqual(await history(), []);
+    await finish(bob, 'Changed by someone else');
+    assert.deepEqual(await history(), ['description']);
+});
+
 test('comments: authors edit, authors and admins delete, outsiders see nothing', async () => {
     const [ann, bob, eve] = [await person('c-admin'), await person('c-member'), await person('c-outsider')];
     await join(ann, bob);
