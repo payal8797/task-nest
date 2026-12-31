@@ -1,30 +1,49 @@
 import React from 'react';
 import { DatePicker, Form, Input, Select } from 'antd';
 import dayjs from 'dayjs';
+import { Person, Priority, StatusIcon } from './bits';
 import { PRIORITIES, STATUSES, memberOptions } from './taskOptions';
 
-// Form fields shared by the "Add Task" dialog and the task page
+const statusOptions = STATUSES.map(({ value, label }) => ({
+    value,
+    label: <span className="icon-label"><StatusIcon status={value} />{label}</span>,
+}));
+const priorityOptions = PRIORITIES.map(({ value }) => ({ value, label: <Priority value={value} showLabel /> }));
+
+// Form fields shared by the "Add task" dialog and the task page
 const TaskFields = ({ members }) => (
-    <>
-        <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Please enter task name' }]}>
-            <Input />
-        </Form.Item>
-        <Form.Item name="description" label="Description">
-            <Input.TextArea autoSize={{ minRows: 3 }} />
-        </Form.Item>
-        <Form.Item name="status" label="Status">
-            <Select options={STATUSES} />
-        </Form.Item>
-        <Form.Item name="priority" label="Priority">
-            <Select options={PRIORITIES} />
-        </Form.Item>
-        <Form.Item name="assignee" label="Assignee">
-            <Select allowClear showSearch optionFilterProp="label" placeholder="Unassigned" options={memberOptions(members)} />
-        </Form.Item>
-        <Form.Item name="dueDate" label="Due date">
-            <DatePicker format="DD-MM-YYYY" style={{ width: '100%' }} />
-        </Form.Item>
-    </>
+    <div className="task-fields">
+        <div>
+            <Form.Item name="name" label="Name" className="task-name" rules={[{ required: true, whitespace: true, message: 'Give the task a name' }]}>
+                {/* A text area so long names wrap, but a name is still one line of text */}
+                <Input.TextArea autoSize onPressEnter={(e) => { e.preventDefault(); e.target.form?.requestSubmit(); }} />
+            </Form.Item>
+            <Form.Item name="description" label="Description">
+                <Input.TextArea autoSize={{ minRows: 4 }} />
+            </Form.Item>
+        </div>
+        <div className="task-properties">
+            <Form.Item name="status" label="Status">
+                <Select options={statusOptions} />
+            </Form.Item>
+            <Form.Item name="priority" label="Priority">
+                <Select options={priorityOptions} />
+            </Form.Item>
+            <Form.Item name="assignee" label="Assignee">
+                <Select
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    placeholder="Unassigned"
+                    options={memberOptions(members)}
+                    optionRender={({ data }) => <span className="icon-label"><Person person={data.person} />{data.label}</span>}
+                />
+            </Form.Item>
+            <Form.Item name="dueDate" label="Due date">
+                <DatePicker format="D MMM YYYY" placeholder="No date" style={{ width: '100%' }} />
+            </Form.Item>
+        </div>
+    </div>
 );
 
 export const toFormValues = (task) => ({

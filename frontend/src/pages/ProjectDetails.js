@@ -43,7 +43,7 @@ const ProjectDetails = () => {
         setSaving(true);
         try {
             await createTask({ ...toTaskData(values), project: id });
-            message.success('Task created successfully!');
+            message.success('Task created');
             setIsModalVisible(false);
             setVersion((v) => v + 1);
         } catch (err) {
@@ -63,22 +63,23 @@ const ProjectDetails = () => {
                 description={project.description}
                 load={load}
                 teamId={project.team}
+                showProject={false}
                 extra={
                     <Button type="primary" icon={<PlusOutlined />} onClick={() => setIsModalVisible(true)}>
-                        Add Task
+                        Add task
                     </Button>
                 }
             />
             <Modal
-                title="Add Task"
+                title="Add task"
                 open={isModalVisible}
                 onCancel={() => setIsModalVisible(false)}
-                okText="Create Task"
+                okText="Create task"
                 onOk={form.submit}
                 confirmLoading={saving}
                 afterClose={() => form.resetFields()}
             >
-                <Form form={form} layout="vertical" onFinish={handleSubmit} initialValues={{ status: 'todo', priority: 'low' }}>
+                <Form form={form} name="new-task" layout="vertical" requiredMark={false} onFinish={handleSubmit} initialValues={{ status: 'todo', priority: 'low' }}>
                     <TaskFields members={members} />
                 </Form>
             </Modal>

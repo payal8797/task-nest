@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Button, Card, Form, Modal, Result, Space, Spin, Typography, message } from 'antd';
+import { Button, Form, Modal, Result, Space, Spin, message } from 'antd';
 import { DeleteOutlined, LinkOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
 import { deleteTask, fetchTask, updateTask } from '../api/taskAPI';
 import { fetchTeam } from '../api/teamAPI';
 import TaskFields, { toFormValues, toTaskData } from '../components/TaskFields';
+import { formatDate } from '../components/taskOptions';
 
 const TaskDetails = () => {
     const { id } = useParams();
@@ -40,7 +40,7 @@ const TaskDetails = () => {
         try {
             setTask(await updateTask(task._id, toTaskData(values)));
             setDirty(false);
-            message.success('Task updated successfully!');
+            message.success('Changes saved');
         } catch (err) {
             message.error(err.message);
         } finally {
@@ -60,8 +60,8 @@ const TaskDetails = () => {
     const confirmDelete = () =>
         Modal.confirm({
             title: `Delete "${task.name}"?`,
-            content: 'This action cannot be undone.',
-            okText: 'Delete',
+            content: 'This cannot be undone.',
+            okText: 'Delete task',
             okButtonProps: { danger: true },
             onOk: async () => {
                 try {
@@ -77,24 +77,31 @@ const TaskDetails = () => {
     if (!task) return <Spin style={{ display: 'block', marginTop: 48 }} />;
 
     return (
-        <Card style={{ maxWidth: 720 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-                <Typography.Text>
-                    <Link to={`/project/${task.project._id}`}>{task.project.name}</Link> / <strong>{task.key}</strong>
-                </Typography.Text>
+        <div className="task-page">
+            <div className="task-page-bar">
+                <span className="where">
+                    {task.key} in <Link to={`/project/${task.project._id}`}>{task.project.name}</Link>
+                </span>
                 <Space>
                     <Button icon={<LinkOutlined />} onClick={copyLink}>Copy link</Button>
-                    <Button danger icon={<DeleteOutlined />} onClick={confirmDelete}>Delete</Button>
+                    <Button type="text" danger icon={<DeleteOutlined />} onClick={confirmDelete}>Delete</Button>
                 </Space>
             </div>
-            <Form key={task._id} layout="vertical" initialValues={toFormValues(task)} onFinish={handleSave} onValuesChange={() => setDirty(true)}>
+            <Form
+                key={task._id}
+                layout="vertical"
+                requiredMark={false}
+                initialValues={toFormValues(task)}
+                onFinish={handleSave}
+                onValuesChange={() => setDirty(true)}
+            >
                 <TaskFields members={members} />
-                <Button type="primary" htmlType="submit" disabled={!dirty} loading={saving}>Save changes</Button>
+                <div className="task-page-footer">
+                    <Button type="primary" htmlType="submit" disabled={!dirty} loading={saving}>Save changes</Button>
+                    <span>Created {task.createdBy && `by ${task.createdBy.name} `}on {formatDate(task.createdAt)}</span>
+                </div>
             </Form>
-            <Typography.Paragraph type="secondary" style={{ margin: '16px 0 0' }}>
-                Created {task.createdBy && `by ${task.createdBy.name} `}on {dayjs(task.createdAt).format('DD-MM-YYYY')}
-            </Typography.Paragraph>
-        </Card>
+        </div>
     );
 };
 

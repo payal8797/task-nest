@@ -1,14 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Avatar, Button, Card, Dropdown, Empty, Input, Modal, Select, Space, Spin, Tag, Tooltip, Typography, message } from 'antd';
-import { CalendarOutlined, ExclamationCircleOutlined, MoreOutlined, SearchOutlined } from '@ant-design/icons';
+import { Button, Dropdown, Input, Modal, Select, Spin, message } from 'antd';
+import { MoreOutlined, SearchOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { deleteTask, updateTask } from '../api/taskAPI';
 import { fetchTeam } from '../api/teamAPI';
-import { PRIORITIES, STATUSES, memberOptions } from './taskOptions';
+import { Person, Priority, StatusIcon } from './bits';
+import { PRIORITIES, STATUSES, describeDue, memberOptions } from './taskOptions';
 
 const UNASSIGNED = 'unassigned';
 const NO_FILTERS = { text: '', status: undefined, priority: undefined, assignee: undefined };
+
+const EMPTY_TEXT = {
+    todo: 'Nothing waiting to start',
+    inprogress: 'Drag a task here when you start it',
+    done: 'Finished tasks go here',
+};
 
 const time = (date, fallback) => (date ? new Date(date).getTime() : fallback);
 const priorityRank = (task) => PRIORITIES.findIndex((p) => p.value === task.priority);
@@ -30,10 +37,9 @@ const matches = (task, { text, status, priority, assignee }) => {
     );
 };
 
-const TaskCard = ({ task, onMove, onDelete, onDragStart, onDragEnd }) => {
+const TaskCard = ({ task, showProject, dragging, onMove, onDelete, onDragStart, onDragEnd }) => {
     const navigate = useNavigate();
-    const priority = PRIORITIES.find((p) => p.value === task.priority);
-    const overdue = task.dueDate && task.status !== 'done' && dayjs(task.dueDate).isBefore(dayjs(), 'day');
+    const due = task.dueDate && describeDue(task);
     const url = `/task/${task.key || task._id}`;
 
     const menu = {
@@ -49,7 +55,8 @@ const TaskCard = ({ task, onMove, onDelete, onDragStart, onDragEnd }) => {
     };
 
     return (
-        <Card
+        <article
+            className={`task-card task-${task.status}${dragging ? ' dragging' : ''}`}
             draggable
             onDragStart={(e) => {
                 e.dataTransfer.effectAllowed = 'move';
@@ -57,44 +64,33 @@ const TaskCard = ({ task, onMove, onDelete, onDragStart, onDragEnd }) => {
                 onDragStart(task);
             }}
             onDragEnd={onDragEnd}
-            style={{ marginBottom: 8, cursor: 'grab' }}
         >
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Typography.Text type="secondary">{task.key}</Typography.Text>
-                <Dropdown menu={menu} trigger={['click']}>
+            <div className="task-card-top">
+                <span className="where">
+                    {task.key}{showProject && task.project && ` in ${task.project.name}`}
+                </span>
+                <Dropdown menu={menu} trigger={['click']} placement="bottomRight">
                     <Button type="text" size="small" icon={<MoreOutlined />} aria-label={`Actions for ${task.name}`} />
                 </Dropdown>
             </div>
-            <Link to={url} draggable={false} style={{ color: 'inherit', fontWeight: 500, overflowWrap: 'anywhere' }}>
-                {task.name}
-            </Link>
-            {task.description && (
-                <Typography.Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ margin: '4px 0 0' }}>
-                    {task.description}
-                </Typography.Paragraph>
-            )}
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
-                {priority && <Tag color={priority.color} style={{ margin: 0 }}>{priority.label}</Tag>}
-                {task.dueDate && (
-                    <Typography.Text type={overdue ? 'danger' : undefined}>
-                        <CalendarOutlined /> {dayjs(task.dueDate).format('DD-MM-YYYY')}
-                    </Typography.Text>
+            <h3><Link to={url} draggable={false}>{task.name}</Link></h3>
+            {task.description && <p className="excerpt">{task.description}</p>}
+            <div className="task-card-meta">
+                <Priority value={task.priority} />
+                {due && (
+                    <time className={`due due-${due.tone}`} dateTime={task.dueDate} title={dayjs(task.dueDate).format('dddd D MMMM YYYY')}>
+                        {due.text}
+                    </time>
                 )}
-                {task.assignee && (
-                    <Tooltip title={task.assignee.name}>
-                        <Avatar size="small" style={{ marginLeft: 'auto', background: '#1890ff' }}>
-                            {task.assignee.name[0].toUpperCase()}
-                        </Avatar>
-                    </Tooltip>
-                )}
+                <Person person={task.assignee} />
             </div>
-        </Card>
+        </article>
     );
 };
 
 // Task board with search, filters, sorting and drag and drop.
 // load: memoized function returning the tasks; teamId: whose members to offer as assignees
-const ViewTasks = ({ heading, description, load, teamId, extra }) => {
+const ViewTasks = ({ heading, description, load, teamId, extra, showProject = true }) => {
     const [tasks, setTasks] = useState(null);
     const [members, setMembers] = useState([]);
     const [filters, setFilters] = useState(NO_FILTERS);
@@ -148,9 +144,8 @@ const ViewTasks = ({ heading, description, load, teamId, extra }) => {
     const confirmDelete = (task) =>
         Modal.confirm({
             title: `Delete "${task.name}"?`,
-            icon: <ExclamationCircleOutlined />,
-            content: 'This action cannot be undone.',
-            okText: 'Delete',
+            content: 'This cannot be undone.',
+            okText: 'Delete task',
             okButtonProps: { danger: true },
             onOk: async () => {
                 try {
@@ -167,14 +162,16 @@ const ViewTasks = ({ heading, description, load, teamId, extra }) => {
     const columns = STATUSES.filter((s) => !filters.status || s.value === filters.status);
 
     return (
-        <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', gap: 16 }}>
-                <Typography.Title level={2} style={{ marginTop: 0 }}>{heading}</Typography.Title>
+        <div className="board-page">
+            <header className="page-header">
+                <div>
+                    <h1 className="page-title">{heading}</h1>
+                    {description && <p>{description}</p>}
+                </div>
                 {extra}
-            </div>
-            {description && <Typography.Paragraph type="secondary">{description}</Typography.Paragraph>}
+            </header>
 
-            <Space wrap style={{ marginBottom: 16 }}>
+            <div className="filters">
                 <Input
                     allowClear
                     prefix={<SearchOutlined />}
@@ -184,28 +181,29 @@ const ViewTasks = ({ heading, description, load, teamId, extra }) => {
                     onChange={(e) => setFilter('text')(e.target.value)}
                     style={{ width: 220 }}
                 />
-                <Select allowClear placeholder="Status" aria-label="Filter by status" style={{ width: 130 }}
+                <Select allowClear placeholder="Any status" aria-label="Filter by status" style={{ width: 130 }}
                     options={STATUSES} value={filters.status} onChange={setFilter('status')} />
-                <Select allowClear placeholder="Priority" aria-label="Filter by priority" style={{ width: 120 }}
+                <Select allowClear placeholder="Any priority" aria-label="Filter by priority" style={{ width: 130 }}
                     options={PRIORITIES} value={filters.priority} onChange={setFilter('priority')} />
-                <Select allowClear placeholder="Assignee" aria-label="Filter by assignee" style={{ width: 160 }}
+                <Select allowClear placeholder="Anyone" aria-label="Filter by assignee" style={{ width: 150 }}
                     options={[{ value: UNASSIGNED, label: 'Unassigned' }, ...memberOptions(members)]}
                     value={filters.assignee} onChange={setFilter('assignee')} />
-                <Select aria-label="Sort by" style={{ width: 170 }} value={sort} onChange={setSort}
+                <Select aria-label="Sort by" style={{ width: 160 }} value={sort} onChange={setSort}
                     options={Object.entries(SORTS).map(([value, s]) => ({ value, label: `Sort: ${s.label}` }))} />
                 {filtering && <Button type="link" onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button>}
-            </Space>
+            </div>
 
             {!tasks ? (
                 <Spin style={{ display: 'block', marginTop: 48 }} />
             ) : (
-                <div style={{ display: 'flex', gap: 16, overflowX: 'auto' }}>
+                <div className="board">
                     {columns.map((status) => {
                         const group = visible.filter((t) => t.status === status.value);
                         return (
                             <section
                                 key={status.value}
                                 aria-label={status.label}
+                                className={`column${dropTarget === status.value ? ' column-over' : ''}`}
                                 onDragOver={(e) => {
                                     if (!dragged) return;
                                     e.preventDefault(); // Allows dropping here
@@ -217,34 +215,33 @@ const ViewTasks = ({ heading, description, load, teamId, extra }) => {
                                     setDragged(null);
                                     setDropTarget(null);
                                 }}
-                                style={{
-                                    flex: 1,
-                                    minWidth: 240,
-                                    minHeight: 240,
-                                    padding: 8,
-                                    borderRadius: 8,
-                                    background: dropTarget === status.value ? '#d6e9ff' : '#e6e9ed',
-                                }}
                             >
-                                <Typography.Text strong style={{ display: 'block', margin: '4px 4px 12px' }}>
-                                    <span style={{ color: status.color }}>●</span> {status.label} ({group.length})
-                                </Typography.Text>
-                                {group.map((task) => (
-                                    <TaskCard
-                                        key={task._id}
-                                        task={task}
-                                        onMove={moveTask}
-                                        onDelete={confirmDelete}
-                                        onDragStart={setDragged}
-                                        onDragEnd={() => {
-                                            setDragged(null);
-                                            setDropTarget(null);
-                                        }}
-                                    />
-                                ))}
-                                {!group.length && (
-                                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={filtering ? 'No matching tasks' : 'No tasks'} />
-                                )}
+                                <h2 className="column-heading">
+                                    <StatusIcon status={status.value} />
+                                    {status.label} <span>{group.length}</span>
+                                </h2>
+                                <div className="column-cards">
+                                    {group.map((task) => (
+                                        <TaskCard
+                                            key={task._id}
+                                            task={task}
+                                            showProject={showProject}
+                                            dragging={dragged?._id === task._id}
+                                            onMove={moveTask}
+                                            onDelete={confirmDelete}
+                                            onDragStart={setDragged}
+                                            onDragEnd={() => {
+                                                setDragged(null);
+                                                setDropTarget(null);
+                                            }}
+                                        />
+                                    ))}
+                                    {!group.length && (
+                                        <p className="column-empty">
+                                            {filtering ? 'No tasks match these filters' : EMPTY_TEXT[status.value]}
+                                        </p>
+                                    )}
+                                </div>
                             </section>
                         );
                     })}

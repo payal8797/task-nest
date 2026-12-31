@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Button, Card, Form, Input, Typography } from 'antd';
+import { Alert, Button, Form, Input } from 'antd';
+import AuthPage from '../components/AuthPage';
 import { supabase } from '../supabase';
 
 const TEXT = {
@@ -50,46 +51,42 @@ const Login = () => {
     };
 
     return (
-        <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f0f2f5', padding: 16 }}>
-            <Card style={{ width: '100%', maxWidth: 380 }}>
-                <Typography.Text type="secondary">TaskNest</Typography.Text>
-                <Typography.Title level={3} style={{ marginTop: 0 }}>{TEXT[mode].title}</Typography.Title>
-                {notice && <Alert {...notice} showIcon style={{ marginBottom: 16 }} />}
-                <Form layout="vertical" onFinish={handleSubmit} requiredMark={false}>
-                    {mode === 'signup' && (
-                        <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Please enter your name' }]}>
-                            <Input autoComplete="name" />
-                        </Form.Item>
-                    )}
-                    <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}>
-                        <Input autoComplete="email" />
+        <AuthPage title={TEXT[mode].title}>
+            {notice && <Alert {...notice} showIcon style={{ marginBottom: 16 }} />}
+            <Form layout="vertical" onFinish={handleSubmit} requiredMark={false}>
+                {mode === 'signup' && (
+                    <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Please enter your name' }]}>
+                        <Input autoComplete="name" />
                     </Form.Item>
-                    {mode !== 'forgot' && (
-                        <Form.Item
-                            name="password"
-                            label="Password"
-                            rules={[
-                                { required: true, message: 'Please enter your password' },
-                                ...(mode === 'signup' ? [{ min: 8, message: 'Use at least 8 characters' }] : []),
-                            ]}
-                        >
-                            <Input.Password autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
-                        </Form.Item>
-                    )}
-                    <Button type="primary" htmlType="submit" block loading={loading}>{TEXT[mode].button}</Button>
-                </Form>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
-                    {mode === 'login' ? (
-                        <>
-                            <Button type="link" style={{ padding: 0 }} onClick={() => switchTo('signup')}>Create an account</Button>
-                            <Button type="link" style={{ padding: 0 }} onClick={() => switchTo('forgot')}>Forgot password?</Button>
-                        </>
-                    ) : (
-                        <Button type="link" style={{ padding: 0 }} onClick={() => switchTo('login')}>Back to log in</Button>
-                    )}
-                </div>
-            </Card>
-        </div>
+                )}
+                <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: 'Please enter a valid email' }]}>
+                    <Input autoComplete="email" />
+                </Form.Item>
+                {mode !== 'forgot' && (
+                    <Form.Item
+                        name="password"
+                        label="Password"
+                        rules={[
+                            { required: true, message: 'Please enter your password' },
+                            ...(mode === 'signup' ? [{ min: 8, message: 'Use at least 8 characters' }] : []),
+                        ]}
+                    >
+                        <Input.Password autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
+                    </Form.Item>
+                )}
+                <Button type="primary" htmlType="submit" block loading={loading}>{TEXT[mode].button}</Button>
+            </Form>
+            <div className="auth-links">
+                {mode === 'login' ? (
+                    <>
+                        <Button type="link" style={{ padding: 0 }} onClick={() => switchTo('signup')}>Create an account</Button>
+                        <Button type="link" style={{ padding: 0 }} onClick={() => switchTo('forgot')}>Forgot password?</Button>
+                    </>
+                ) : (
+                    <Button type="link" style={{ padding: 0 }} onClick={() => switchTo('login')}>Back to log in</Button>
+                )}
+            </div>
+        </AuthPage>
     );
 };
 

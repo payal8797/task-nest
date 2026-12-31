@@ -1,23 +1,34 @@
-import React from 'react';
-import { Layout } from 'antd';
-import Navbar from './Navbar';
+import React, { useEffect, useState } from 'react';
+import { Button, Drawer } from 'antd';
+import { MenuOutlined } from '@ant-design/icons';
+import { Link, useLocation } from 'react-router-dom';
+import { Logo } from './Brand';
 import Sidebar from './Sidebar';
-
-const { Content } = Layout;
+import useIsDesktop from './useIsDesktop';
 
 const MainLayout = ({ children }) => {
+    const isDesktop = useIsDesktop();
+    const { pathname } = useLocation();
+    const [menuOpen, setMenuOpen] = useState(false);
+
+    useEffect(() => setMenuOpen(false), [pathname]);
+
     return (
-        <Layout style={{ minHeight: '100vh' }}>
-            <Navbar />
-            <Layout>
-                <Sidebar />
-                <Layout style={{ padding: '24px', background: '#f0f2f5' }}>
-                    <Content>
-                        {children}
-                    </Content>
-                </Layout>
-            </Layout>
-        </Layout>
+        <div className="app">
+            {isDesktop && <aside className="app-side"><Sidebar /></aside>}
+            <div className="app-main">
+                {!isDesktop && (
+                    <header className="topbar">
+                        <Button type="text" icon={<MenuOutlined />} aria-label="Open menu" onClick={() => setMenuOpen(true)} />
+                        <Link to="/today" className="brand"><Logo size={24} />TaskNest</Link>
+                        <Drawer placement="left" width={280} open={menuOpen} onClose={() => setMenuOpen(false)} closable={false} styles={{ body: { padding: 0 } }}>
+                            <Sidebar />
+                        </Drawer>
+                    </header>
+                )}
+                <main className="app-content">{children}</main>
+            </div>
+        </div>
     );
 };
 
