@@ -3,6 +3,7 @@ import { DatePicker, Select } from 'antd';
 import dayjs from 'dayjs';
 import { Person, Priority, StatusIcon } from './bits';
 import LabelSelect from './LabelSelect';
+import { repeatProps } from './repeat';
 import { PRIORITIES, memberOptions } from './taskOptions';
 
 export const statusOptions = (statuses) =>
@@ -51,6 +52,14 @@ const TaskProperties = ({ task, team, projects, members, onChange }) => (
             value={task.dueDate ? dayjs(task.dueDate) : null}
             onChange={(date) => onChange({ dueDate: date ? date.toISOString() : null })}
         />
+
+        {!task.parent && (
+            <>
+                <label htmlFor="task-repeat">Repeats</label>
+                <Select id="task-repeat" {...repeatProps(task.dueDate)} value={task.repeat ?? undefined} onChange={(repeat) => onChange({ repeat: repeat ?? null })} />
+                {task.repeat && <p className="hint">Finishing this task creates the next one.</p>}
+            </>
+        )}
 
         <label htmlFor="task-labels">Labels</label>
         <LabelSelect id="task-labels" team={team} value={task.labels} onChange={(labels) => onChange({ labels })} />

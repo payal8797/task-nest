@@ -5,9 +5,14 @@ import { addComment, deleteComment, editComment } from '../api/discussionAPI';
 import Ago from './Ago';
 import { Person } from './bits';
 import { RichEditor, RichView } from './RichText';
+import { Link } from 'react-router-dom';
+import { describeRepeat } from './repeat';
 import { PRIORITIES, formatDate } from './taskOptions';
 
 const priorityName = (value) => PRIORITIES.find((p) => p.value === value)?.label ?? value;
+
+// title: how history refers to a task, "WEBS-42 Its name"
+const TaskTitle = ({ title }) => <Link to={`/task/${title.split(' ')[0]}`}>{title}</Link>;
 
 // What a change says after the person's name
 export const describeChange = ({ field, from, to }) => {
@@ -22,6 +27,10 @@ export const describeChange = ({ field, from, to }) => {
         case 'labels': return <>{to && <>added {to.includes(', ') ? 'labels' : 'the label'} <strong>{to}</strong></>}{to && from && ' and '}{from && <>removed {from.includes(', ') ? 'labels' : 'the label'} <strong>{from}</strong></>}</>;
         case 'blockedBy': return to ? <>marked this as blocked by <strong>{to}</strong></> : <>removed the blocker <strong>{from}</strong></>;
         case 'subtask': return to ? <>added the subtask <strong>{to}</strong></> : <>deleted the subtask <strong>{from}</strong></>;
+        case 'repeat': return to ? <>made this repeat <strong>{describeRepeat(to).toLowerCase()}</strong></> : 'stopped this from repeating';
+        case 'next': return <>finished this, which created <TaskTitle title={to} /></>;
+        case 'previous': return <>finished <TaskTitle title={from} />, which created this</>;
+        case 'file': return to ? <>added the file <strong>{to}</strong></> : <>deleted the file <strong>{from}</strong></>;
         default: return 'changed this task';
     }
 };

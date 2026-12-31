@@ -1,5 +1,7 @@
 import dayjs from 'dayjs';
 
+export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+
 // What a status means to the app; teams choose the names. Same list as the server's.
 export const CATEGORIES = [
     { value: 'backlog', label: 'Not planned' },
@@ -26,7 +28,7 @@ export const PRIORITIES = [
 
 export const deleteWarning = (subtaskCount) => {
     const subtasks = subtaskCount ? `${subtaskCount} ${subtaskCount === 1 ? 'subtask' : 'subtasks'}, ` : '';
-    return `Its ${subtasks}comments and images will be deleted too. This cannot be undone.`;
+    return `Its ${subtasks}comments, images and files will be deleted too. This cannot be undone.`;
 };
 
 export const memberOptions = (members) => members.map((m) => ({ value: m._id, label: m.name, person: m }));

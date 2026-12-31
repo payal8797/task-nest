@@ -1,4 +1,4 @@
-import { heldFile, uploadImage } from './discussionAPI';
+import { heldFile, uploadFile, uploadImage } from './discussionAPI';
 import { createTask, updateTask } from './taskAPI';
 
 const heldIds = (node) =>
@@ -16,7 +16,7 @@ const replaceHeld = (node, uploaded) => {
 // Creates a task whose description may hold images from holdImage(). Images need a task to
 // belong to, so the task is saved with its text first.
 // Resolves to { task, failed }: how many images could not be added.
-export const createTaskWithImages = async (data) => {
+const createWithImages = async (data) => {
     const { descriptionDoc: doc } = data;
     const held = doc ? [...new Set(heldIds(doc))] : [];
     if (!held.length) return { task: await createTask(data), failed: 0 };
@@ -36,4 +36,19 @@ export const createTaskWithImages = async (data) => {
         return { task, failed: held.length };
     }
     return { task, failed: held.length - uploaded.size };
+};
+
+// The same, with files to add to the task. Resolves to { task, failed, failedFiles },
+// where failedFiles are the names of files that could not be added.
+export const createTaskWithImages = async ({ files = [], ...data }) => {
+    const result = await createWithImages(data);
+    const failedFiles = [];
+    for (const file of files) {
+        try {
+            await uploadFile(result.task._id, file);
+        } catch {
+            failedFiles.push(file.name);
+        }
+    }
+    return { ...result, failedFiles };
 };

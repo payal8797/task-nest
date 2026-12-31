@@ -103,7 +103,6 @@ button:focus-visible {
 /* ---------- Notifications ---------- */
 
 .sidebar-brand { display: flex; align-items: center; justify-content: space-between; }
-.topbar .bell { margin-left: auto; }
 .bell.ant-btn { position: relative; width: 32px; padding: 0; font-size: 17px; } /* Same width with and without a count */
 .bell-count {
   position: absolute; top: 0; right: -3px; min-width: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px;
@@ -296,6 +295,51 @@ button:focus-visible {
 .linked-add .ant-select { flex: 1; min-width: 0; }
 .task-links-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* ---------- Files ---------- */
+
+.task-page-head > .files { margin-top: 24px; }
+.files h2 { margin-bottom: 6px; font-size: 15px; font-weight: 650; }
+.files ul { margin: 0 0 10px; padding: 0; list-style: none; }
+.files li { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--line); }
+.files li small { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.file-icon { color: var(--teal); font-size: 18px; }
+.file-name { flex: 1; min-width: 0; padding: 6px 0; border: 0; color: var(--ink); background: none; font: inherit; text-align: left; overflow-wrap: anywhere; }
+button.file-name { cursor: pointer; }
+button.file-name:hover { color: var(--teal); text-decoration: underline; }
+.add-files {
+  width: 100%; padding: 10px; border: 1px dashed #b4c4c4; border-radius: 10px;
+  color: var(--muted); background: none; font: inherit; cursor: pointer; overflow-wrap: anywhere;
+}
+.add-files:hover, .add-files.over { color: var(--teal); border-color: var(--teal); }
+.add-files.over { background: var(--egg-soft); }
+.add-files:disabled { cursor: progress; }
+
+/* ---------- Search ---------- */
+
+.search-button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 11px; border: 1px solid transparent; border-radius: 8px;
+  color: var(--muted); background: #fff; font: inherit; text-align: left; cursor: pointer;
+}
+.search-button:hover { color: var(--ink); border-color: #9dbdbc; }
+.search-button kbd { margin-left: auto; font: inherit; font-size: 12px; }
+.topbar .topbar-search { margin-left: auto; font-size: 17px; }
+
+.search-dialog .ant-modal-content { padding: 8px !important; }
+.search-dialog .ant-modal-body { margin: 0 !important; padding: 0 !important; }
+.search .ant-input-affix-wrapper { padding: 8px 12px; }
+.search .ant-input-prefix { margin-right: 10px; color: var(--muted); }
+.search-results { max-height: min(440px, 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.search-results h2 { padding: 10px 12px 4px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.search-results a { display: flex; align-items: flex-start; gap: 12px; padding: 8px 12px; border-radius: 8px; color: var(--ink); }
+.search-results a[aria-selected='true'] { background: var(--egg-soft); }
+.result-icon { display: grid; place-items: center; flex: none; width: 18px; height: 21px; color: var(--teal); font-size: 16px; }
+.result-text { flex: 1; min-width: 0; display: grid; gap: 1px; overflow-wrap: anywhere; }
+.result-text small { color: var(--muted); font-size: 12.5px; }
+.result-excerpt { color: var(--muted); font-size: 13px; }
+.search mark { padding: 0; color: inherit; background: none; font-weight: 700; }
+.search-note { padding: 8px 12px 12px; color: var(--muted); }
+.search-note:empty { display: none; }
+
 /* ---------- Rich text ---------- */
 
 .rich-text { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -360,6 +404,8 @@ button:focus-visible {
 .comment-top { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--muted); font-size: 13px; }
 .comment-top strong { color: var(--ink); font-size: 14px; font-weight: 600; }
 .comment-top .ant-btn { margin-left: auto; }
+
+.change a { font-weight: 600; }
 
 .settings { max-width: 680px; }
 .settings section { padding: 24px 0; border-bottom: 1px solid var(--line); }

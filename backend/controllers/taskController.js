@@ -1,10 +1,12 @@
 const Task = require('../models/Task');
 const Project = require('../models/Project');
+const Attachment = require('../models/Attachment');
 const Comment = require('../models/Comment');
 const deleteTasks = require('../utils/deleteTasks');
 const handleError = require('../utils/handleError');
 const { snapshot, recordChanges, recordForAll, titleOf } = require('../utils/activity');
 const { notify } = require('../utils/notify');
+const { createNext } = require('../utils/repeat');
 const { readRichText } = require('../utils/richText');
 const { nextTaskKey } = require('../utils/keys');
 const { initialStatus } = require('../utils/statuses');
@@ -18,7 +20,7 @@ const RELATIONS = [
 ];
 const MAX_BLOCKERS = 50;
 
-const EDITABLE_FIELDS = ['name', 'description', 'dueDate', 'priority', 'status', 'project', 'assignee', 'position', 'labels', 'blockedBy'];
+const EDITABLE_FIELDS = ['name', 'description', 'dueDate', 'priority', 'status', 'project', 'assignee', 'position', 'labels', 'blockedBy', 'repeat'];
 
 // Only the fields that were actually sent, so partial updates leave the rest alone
 const pickFields = (body) =>
@@ -38,6 +40,7 @@ const applyFields = (task, body) => {
         fields.descriptionDoc = undefined; // Replaced by plain text
     }
     task.set(fields);
+    if (task.isModified('dueDate') || task.isModified('repeat')) task.repeatDay = undefined; // Counted afresh
     return null;
 };
 
@@ -102,16 +105,25 @@ const findTask = async (req, filter) => {
 const isDone = (req, teamId, status) =>
     findTeam(req, teamId).statuses.some((s) => s.key === status && s.category === 'done');
 
-// A task as its own page shows it, with the tasks it is connected to
+// Creates the next task if this one repeats and is finished. Returns what the page says about it, or null.
+const repeatIfDone = async (req, task, team) => {
+    if (!task.repeat || !isDone(req, team._id, task.status)) return null;
+    const next = await createNext(task, team, req.user._id, req.body.timeZone);
+    task.repeat = null;
+    return next && { key: next.key, name: next.name, dueDate: next.dueDate };
+};
+
+// A task as its own page shows it, with its files and the tasks it is connected to
 const withLinks = async (task) => {
     const linked = (filter) => Task.find(filter).sort({ createdAt: 1 }).select('key name status assignee').populate('assignee', 'name');
-    const [subtasks, blockedBy, blocking] = await Promise.all([
+    const [subtasks, blockedBy, blocking, files] = await Promise.all([
         linked({ parent: task._id }),
         linked({ _id: { $in: task.blockedBy } }),
         linked({ blockedBy: task._id }),
+        Attachment.find({ task: task._id, name: { $ne: null } }).select('name size uploadedBy createdAt').sort({ createdAt: 1 }),
         task.populate(RELATIONS),
     ]);
-    return { ...task.toObject(), subtasks, blockedBy, blocking };
+    return { ...task.toObject(), subtasks, blockedBy, blocking, files };
 };
 
 // Sends the matching tasks from the user's teams, or from one team (?team=)
@@ -123,11 +135,15 @@ const sendTasks = async (req, res, filter, sort = { createdAt: 1 }) => {
             .select('-descriptionDoc')
             .populate(RELATIONS)
             .lean();
-        const counts = await Comment.aggregate([
-            { $match: { task: { $in: tasks.map((t) => t._id) } } },
-            { $group: { _id: '$task', count: { $sum: 1 } } },
-        ]);
-        const countOf = new Map(counts.map((c) => [String(c._id), c.count]));
+        const countByTask = async (model, only = {}) => {
+            const counts = await model.aggregate([
+                { $match: { task: { $in: tasks.map((t) => t._id) }, ...only } },
+                { $group: { _id: '$task', count: { $sum: 1 } } },
+            ]);
+            return new Map(counts.map((c) => [String(c._id), c.count]));
+        };
+        const comments = await countByTask(Comment);
+        const files = await countByTask(Attachment, { name: { $ne: null } });
 
         const subtasks = await Task.find({ parent: { $in: tasks.map((t) => t._id) } }).select('parent status').lean();
         const subtasksOf = new Map();
@@ -142,7 +158,8 @@ const sendTasks = async (req, res, filter, sort = { createdAt: 1 }) => {
             const done = (status) => isDone(req, t.project.team, status);
             return {
                 ...t,
-                commentCount: countOf.get(String(t._id)) || 0,
+                commentCount: comments.get(String(t._id)) || 0,
+                fileCount: files.get(String(t._id)) || 0,
                 subtaskCount: statuses.length,
                 subtasksDone: statuses.filter(done).length,
                 // Waiting for something that isn't finished yet
@@ -165,6 +182,7 @@ const createTask = async (req, res) => {
             const parent = await findTask(req, { _id: String(parentId) });
             if (!parent) return res.status(400).json({ message: 'The parent task was not found' });
             if (parent.parent) return res.status(400).json({ message: "A subtask can't have subtasks of its own" });
+            if (task.repeat) return res.status(400).json({ message: 'Subtasks repeat with their parent' });
             task.set({ parent: parent._id, project: parent.project });
         }
         await task.validate(); // Before reserving an ID, so bad input doesn't use one up
@@ -175,8 +193,10 @@ const createTask = async (req, res) => {
         task.key = await nextTaskKey(task.project);
         await task.save();
         if (task.parent) await recordForAll([task.parent], req.user._id, 'subtask', null, titleOf(task));
-        await notifyAbout(req, {}, task, await teamOf(req, task.project));
-        res.status(201).json(await withLinks(task));
+        const team = await teamOf(req, task.project);
+        await notifyAbout(req, {}, task, team);
+        const next = await repeatIfDone(req, task, team);
+        res.status(201).json({ ...(await withLinks(task)), next });
     } catch (err) {
         handleError(res, err);
     }
@@ -223,6 +243,7 @@ const updateTask = async (req, res) => {
             const problem = await checkAgainstTeam(req, task);
             if (problem) return res.status(400).json({ message: problem });
         }
+        if (task.repeat && task.parent) return res.status(400).json({ message: 'Subtasks repeat with their parent' });
         if (task.isModified('project') && (task.parent || (await Task.exists({ parent: task._id })))) {
             return res.status(400).json({ message: 'Subtasks stay in the same project as their parent' });
         }
@@ -232,6 +253,7 @@ const updateTask = async (req, res) => {
             task.key = await nextTaskKey(task.project);
         }
 
+        const mayRepeat = task.isModified('status') || task.isModified('repeat');
         await task.save();
         const team = await teamOf(req, task.project);
         if (!team._id.equals(teamBefore._id)) {
@@ -247,7 +269,8 @@ const updateTask = async (req, res) => {
             task, req.user._id, teamBefore, team
         );
         await notifyAbout(req, before, task, team);
-        res.json(await withLinks(task));
+        const next = mayRepeat ? await repeatIfDone(req, task, team) : null;
+        res.json({ ...(await withLinks(task)), next });
     } catch (err) {
         handleError(res, err);
     }

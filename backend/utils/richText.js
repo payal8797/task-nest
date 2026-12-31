@@ -5,13 +5,13 @@ const MAX_LENGTH = 200000;
 const MAX_DEPTH = 40;
 const BLOCKS = new Set(['paragraph', 'heading', 'codeBlock', 'blockquote', 'listItem', 'image']);
 
-// Returns { text, mentions, isEmpty }, or null if this isn't a document
+// Returns { text, mentions, images, isEmpty }, or null if this isn't a document
 const readRichText = (doc) => {
     if (!doc || doc.type !== 'doc' || !Array.isArray(doc.content)) return null;
     if (JSON.stringify(doc).length > MAX_LENGTH) return null;
 
     let text = '';
-    let hasImage = false;
+    const images = new Set();
     const mentions = new Set();
 
     // Returns false if the document is nested too deeply
@@ -19,7 +19,7 @@ const readRichText = (doc) => {
         if (!node || typeof node !== 'object' || depth > MAX_DEPTH) return false;
         if (node.type === 'text') text += String(node.text ?? '');
         if (node.type === 'hardBreak') text += '\n';
-        if (node.type === 'image') hasImage = true;
+        if (node.type === 'image') images.add(String(node.attrs?.id));
         if (node.type === 'mention') {
             text += `@${node.attrs?.label ?? ''}`;
             mentions.add(String(node.attrs?.id));
@@ -32,7 +32,7 @@ const readRichText = (doc) => {
     if (!visit(doc, 0)) return null;
 
     text = text.trim();
-    return { text, mentions: [...mentions], isEmpty: !text && !hasImage };
+    return { text, mentions: [...mentions], images: [...images], isEmpty: !text && !images.size };
 };
 
 module.exports = { readRichText };

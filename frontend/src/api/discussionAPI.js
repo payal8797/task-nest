@@ -32,3 +32,14 @@ export const holdImage = async (file) => {
     return { _id };
 };
 export const heldFile = (imageId) => heldFiles.get(imageId);
+
+// Files other than images in the text. Sent as plain data, whatever they hold.
+export const uploadFile = (taskId, file) =>
+    client.post(`/tasks/${taskId}/files`, file, { params: { name: file.name }, headers: { 'Content-Type': 'application/octet-stream' } });
+export const deleteFile = (fileId) => client.delete(`/files/${fileId}`);
+export const downloadFile = async ({ _id, name }) => {
+    const url = URL.createObjectURL(await client.get(`/files/${_id}`, { responseType: 'blob' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: name });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000); // Once the browser has saved it
+};

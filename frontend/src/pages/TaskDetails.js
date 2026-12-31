@@ -6,9 +6,11 @@ import { fetchTimeline } from '../api/discussionAPI';
 import { deleteTask, fetchTask, updateTask } from '../api/taskAPI';
 import { fetchTeam } from '../api/teamAPI';
 import { RichEditor, RichView, textToDoc } from '../components/RichText';
+import TaskFiles from '../components/TaskFiles';
 import TaskLinks from '../components/TaskLinks';
 import TaskProperties from '../components/TaskProperties';
 import Timeline from '../components/Timeline';
+import { announceNext } from '../components/repeat';
 import { deleteWarning, withStatus } from '../components/taskOptions';
 import { useApp } from '../context/AppContext';
 import { useNotifications } from '../context/Notifications';
@@ -121,7 +123,7 @@ const TaskDetails = () => {
         setTimeline(history);
     }, [taskId]);
 
-    // After a change to one of its subtasks
+    // After a change to its subtasks or files
     const reloadTask = async () => {
         const saveNumber = lastSave.current;
         const details = await fetchTask(taskId);
@@ -158,6 +160,7 @@ const TaskDetails = () => {
         const saved = await updateTask(taskId, changes);
         if (saveNumber === lastSave.current) setTask(saved); // Otherwise a newer change is on its way
         refreshOverdue();
+        announceNext(saved.next);
         if (saved.key !== task.key) return navigate(`/task/${saved.key}`, { replace: true }); // Moved to another project
         reloadTimeline().catch(() => {}); // The change itself is saved
     };
@@ -223,6 +226,7 @@ const TaskDetails = () => {
                     <TaskName name={task.name} onSave={(name) => saveNow({ name })} />
                     <Description task={task} members={members} onSave={(descriptionDoc) => save({ descriptionDoc })} />
                     <TaskLinks task={task} team={team} onReload={reloadTask} onChange={saveNow} />
+                    <TaskFiles task={task} user={user} isAdmin={team.role === 'admin'} onReload={reloadTask} />
                 </div>
                 <TaskProperties task={withStatus(task, team.statuses)} team={team} projects={canMove ? projects : []} members={members} onChange={saveNow} />
                 <Timeline task={task} timeline={timeline} linkedId={linkedId} user={user} isAdmin={team.role === 'admin'} members={members} onChange={reloadTimeline} />

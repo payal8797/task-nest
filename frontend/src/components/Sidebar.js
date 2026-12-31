@@ -9,6 +9,7 @@ import { useTeamData } from '../context/TeamData';
 import { Logo } from './Brand';
 import NotificationBell from './NotificationBell';
 import { Person } from './bits';
+import { isMac } from './taskOptions';
 import useIsDesktop from './useIsDesktop';
 import ProjectModal from './ProjectModal';
 
@@ -17,7 +18,8 @@ const PAGES = [
     { to: '/all-tasks', label: 'All tasks', icon: <Icons.UnorderedListOutlined /> },
 ];
 
-const Sidebar = () => {
+// onSearch: opens the search; left out where there is another button for it
+const Sidebar = ({ onSearch }) => {
     const { user, teams, team, selectTeam, refresh, logout } = useApp();
     const { projects, refreshProjects, overdueCount, refreshOverdue } = useTeamData();
     const teamId = team?._id;
@@ -131,6 +133,11 @@ const Sidebar = () => {
                         </>
                     )}
                 />
+                {onSearch && (
+                    <button type="button" className="search-button" aria-label="Search" onClick={onSearch}>
+                        <Icons.SearchOutlined aria-hidden="true" /> Search <kbd aria-hidden="true">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+                    </button>
+                )}
             </div>
 
             <nav className="sidebar-scroll" aria-label="Main">

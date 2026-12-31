@@ -15,6 +15,8 @@
    - **Due Date**: Set deadlines to stay organized.  
    - **Status**: Backlog, To do, In progress, In review and Done. Team admins can change these in Team settings.  
    - **Labels**: Tag tasks, and filter boards by label.  
+- **Repeating tasks**: finishing one creates the next, with its subtasks and next due date.  
+- **Files**: up to 10 MB each, 20 per task and 100 MB per team.  
 - Break a task into **subtasks**, and mark what it is **blocked by**.  
 
 ### 💬 **Discussion**  
@@ -27,6 +29,7 @@
 - Admins invite people with a link, manage roles and delete projects.  
 
 ### 🗓️ **Task Views**  
+- **Search** (⌘K or Ctrl K) finds tasks and projects in all of your teams.  
 - Every view is a drag-and-drop board with search, filters and sorting.  
 - Each task has its own page and a short ID such as `WEBS-42`.  
 - **My Tasks**: Everything assigned to you, with a count of what's overdue.  

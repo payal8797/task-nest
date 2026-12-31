@@ -67,6 +67,20 @@ const TaskSchema = new mongoose.Schema({
         ref: 'User',
         default: null,
     },
+    // Finishing the task creates the next one (see utils/repeat.js)
+    repeat: {
+        type: String,
+        enum: [null, 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'yearly'],
+        default: null,
+    },
+    repeatDay: {
+        type: Number, // Day of the month a monthly or yearly repeat aims for
+    },
+    series: {
+        type: mongoose.Schema.Types.ObjectId, // The first of the tasks that repeats created
+        index: true,
+        sparse: true,
+    },
     createdBy: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',

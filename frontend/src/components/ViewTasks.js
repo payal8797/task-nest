@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Button, Dropdown, Input, Modal, Select, Spin, message } from 'antd';
-import { CheckSquareOutlined, CommentOutlined, EditOutlined, MoreOutlined, PlusOutlined, SearchOutlined, StopOutlined } from '@ant-design/icons';
+import { CheckSquareOutlined, CommentOutlined, EditOutlined, MoreOutlined, PaperClipOutlined, PlusOutlined, RetweetOutlined, FilterOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { deleteTask, updateTask } from '../api/taskAPI';
@@ -10,6 +10,7 @@ import { useTeamData } from '../context/TeamData';
 import AddTaskModal from './AddTaskModal';
 import { Label, Person, Priority, StatusIcon } from './bits';
 import { DUE_FILTERS, SORTS, UNASSIGNED, matches, positionBetween } from './boardLogic';
+import { announceNext, describeRepeat } from './repeat';
 import { PRIORITIES, deleteWarning, describeDue, memberOptions, withStatus } from './taskOptions';
 
 const SORT_STORAGE_KEY = 'tasknest.sort';
@@ -73,6 +74,11 @@ const TaskCard = ({ task, statuses, labels, showProject, dragging, dropHere, onM
                         {due.text}
                     </time>
                 )}
+                {task.repeat && (
+                    <span className="card-count" title={describeRepeat(task.repeat, task.dueDate)}>
+                        <RetweetOutlined aria-hidden="true" /><span className="sr-only">Repeats: {describeRepeat(task.repeat, task.dueDate)}</span>
+                    </span>
+                )}
                 {task.blocked && !task.done && (
                     <span className="blocked" title="Waiting for another task to be finished"><StopOutlined aria-hidden="true" /> Blocked</span>
                 )}
@@ -84,6 +90,11 @@ const TaskCard = ({ task, statuses, labels, showProject, dragging, dropHere, onM
                 {task.commentCount > 0 && (
                     <span className="card-count" title={`${task.commentCount} ${task.commentCount === 1 ? 'comment' : 'comments'}`}>
                         <CommentOutlined aria-hidden="true" /> {task.commentCount}<span className="sr-only"> comments</span>
+                    </span>
+                )}
+                {task.fileCount > 0 && (
+                    <span className="card-count" title={`${task.fileCount} ${task.fileCount === 1 ? 'file' : 'files'}`}>
+                        <PaperClipOutlined aria-hidden="true" /> {task.fileCount}<span className="sr-only"> files</span>
                     </span>
                 )}
                 <Person person={task.assignee} />
@@ -165,10 +176,11 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
         patchTask(task._id, changes);
         const moveNumber = ++lastMove.current;
         try {
-            await updateTask(task._id, changes);
+            const { next } = await updateTask(task._id, changes);
+            announceNext(next);
             refreshOverdue();
-            // Finishing a task can unblock others, or count towards its parent
-            if (task.parent || tasks.some((t) => t.blockedBy?.includes(task._id))) {
+            // Finishing a task can create its next repeat, unblock others, or count towards its parent
+            if (next || task.parent || tasks.some((t) => t.blockedBy?.includes(task._id))) {
                 load().then((result) => moveNumber === lastMove.current && setTasks(result)).catch(() => {});
             }
             if (!matches(withStatus({ ...task, ...changes }, statuses), activeFilters)) {
@@ -254,9 +266,9 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
             <div className="filters">
                 <Input
                     allowClear
-                    prefix={<SearchOutlined />}
-                    placeholder="Search tasks"
-                    aria-label="Search tasks"
+                    prefix={<FilterOutlined />}
+                    placeholder="Filter tasks"
+                    aria-label="Filter tasks"
                     value={filters.text}
                     onChange={(e) => setFilter('text')(e.target.value)}
                     style={{ width: 200 }}

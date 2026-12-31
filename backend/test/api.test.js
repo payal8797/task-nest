@@ -555,6 +555,122 @@ test('due reminders appear once, and go away when no longer true', async () => {
     assert.deepEqual((await inbox(ann)).summary, []);
 });
 
+test('search: every word, by ID, name or description, closest first, only in your teams', async () => {
+    const [ann, eve] = [await person('s-ann'), await person('s-eve')];
+    const project = await addProject(ann, 'Searching');
+    await addTask(ann, project, { name: 'Order the new laptops', description: 'For the design team (3+1)' });
+    await addTask(ann, project, { name: 'Pay for laptops', status: 'done' });
+    const review = await addTask(ann, project, { name: 'Review', description: `${'filler '.repeat(40)}compare laptops here` });
+    await addTask(eve, await addProject(eve, 'Private'), { name: 'Secret laptops' });
+    const search = async (who, q) => (await who.call('GET', `/search?q=${encodeURIComponent(q)}`)).body;
+    const names = async (q) => (await search(ann, q)).tasks.map((t) => t.name);
+
+    assert.deepEqual(await names('LAPTOPS'), ['Order the new laptops', 'Pay for laptops', 'Review']);
+    assert.deepEqual(await names('laptops order'), ['Order the new laptops']);
+    assert.deepEqual(await names('laptops design'), ['Order the new laptops']);
+    assert.deepEqual(await names('(3+1)'), ['Order the new laptops']); // Not treated as a pattern
+    assert.deepEqual(await names('.*'), []);
+    assert.deepEqual(await names('  '), []);
+    assert.deepEqual(await names(review.key.toLowerCase()), ['Review']);
+    assert.match((await search(ann, 'laptops')).tasks[2].excerpt, /^…filler.*compare laptops here$/);
+    assert.deepEqual((await search(ann, 'search')).projects.map((p) => p.name), ['Searching']);
+    assert.deepEqual((await search(eve, 'searching')).projects, []);
+    assert.equal((await ann.call('GET', '/search?q[$ne]=x')).status, 200);
+});
+
+test('files: any type, private to the team, removed by their owner or an admin', async () => {
+    const [ann, bob] = [await person('u-ann'), await person('u-bob')];
+    await person('u-eve');
+    await join(ann, bob);
+    const task = await addTask(ann, await addProject(ann, 'Files'), { name: 'T' });
+    const send = async (name, path, method = 'GET', body) => fetch(`${urlOf(apiServer)}/api${path}`, {
+        method, body, headers: { authorization: `Bearer ${await tokenFor(name)}`, 'content-type': 'application/octet-stream' },
+    });
+    const add = (who, name, data) => send(who, `/tasks/${task._id}/files?name=${encodeURIComponent(name)}`, 'POST', data);
+
+    const html = Buffer.from('<script>alert(1)</script>');
+    const mine = await (await add('u-ann', 'Q1 – résumé.html', html)).json();
+    const theirs = await (await add('u-bob', 'b.json', Buffer.from('{}'))).json();
+    assert.equal((await add('u-ann', '', html)).status, 400);
+    assert.equal((await add('u-ann', 'empty', Buffer.alloc(0))).status, 400);
+    assert.equal((await add('u-ann', 'big', Buffer.alloc(10.1 * 1024 * 1024))).status, 413);
+    assert.equal((await add('u-eve', 'x', html)).status, 404);
+
+    const { files } = (await bob.call('GET', `/tasks/${task._id}`)).body;
+    assert.deepEqual(files.map((f) => [f.name, f.size, f.data]), [['Q1 – résumé.html', html.length, undefined], ['b.json', 2, undefined]]);
+    assert.equal((await ann.call('GET', `/tasks/all-tasks?team=${ann.team}`)).body[0].fileCount, 2);
+
+    const response = await send('u-bob', `/files/${mine._id}`);
+    assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+    assert.equal(response.headers.get('content-disposition'), 'attachment');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), html);
+    assert.equal((await send('u-bob', `/images/${mine._id}`)).status, 404);
+    assert.equal((await send('u-eve', `/files/${mine._id}`)).status, 404);
+    assert.equal((await send('u-eve', `/files/${mine._id}`, 'DELETE')).status, 404);
+    assert.equal((await send('u-bob', `/files/${mine._id}`, 'DELETE')).status, 403);
+    assert.equal((await send('u-ann', `/files/${theirs._id}`, 'DELETE')).status, 200); // An admin
+    const { activity } = (await ann.call('GET', `/tasks/${task._id}/timeline`)).body;
+    assert.deepEqual(activity.map((a) => [a.field, a.from, a.to]), [['file', null, 'Q1 – résumé.html'], ['file', null, 'b.json'], ['file', 'b.json', null]]);
+
+    // The team's allowance
+    await mongoose.model('Attachment').updateOne({ _id: mine._id }, { size: 100 * 1024 * 1024 });
+    assert.match((await (await add('u-bob', 'more', html)).json()).message, /100 MB/);
+});
+
+test('the next due date of a repeating task', () => {
+    const { nextDue } = require('../utils/repeat');
+    const next = (repeat, due, now, { zone = 'UTC', repeatDay } = {}) => {
+        const { dueDate } = nextDue({ repeat, dueDate: due && new Date(due), repeatDay }, zone, new Date(now));
+        return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(dueDate);
+    };
+    assert.equal(next('daily', '2026-03-10T12:00Z', '2026-03-09T12:00Z'), '2026-03-11'); // Finished early
+    assert.equal(next('daily', '2026-03-01T12:00Z', '2026-03-09T12:00Z'), '2026-03-09'); // Late: nothing in the past
+    assert.equal(next('weekdays', '2026-03-13T12:00Z', '2026-03-13T12:00Z'), '2026-03-16'); // Friday to Monday
+    assert.equal(next('weekly', '2026-03-02T12:00Z', '2026-03-18T12:00Z'), '2026-03-23'); // Still a Monday
+    assert.equal(next('biweekly', '2026-03-02T12:00Z', '2026-03-02T12:00Z'), '2026-03-16');
+    assert.equal(next('monthly', '2026-01-31T12:00Z', '2026-01-31T12:00Z'), '2026-02-28');
+    assert.equal(next('monthly', '2026-02-28T12:00Z', '2026-02-28T12:00Z', { repeatDay: 31 }), '2026-03-31');
+    assert.equal(next('yearly', '2028-02-29T12:00Z', '2028-02-29T12:00Z'), '2029-02-28');
+    assert.equal(next('weekly', null, '2026-03-18T12:00Z'), '2026-03-25');
+    // The day is the one on the person's calendar, also when the clocks change
+    assert.equal(next('daily', '2026-03-09T20:00Z', '2026-03-09T20:30Z', { zone: 'Asia/Kolkata' }), '2026-03-11');
+    assert.equal(next('weekly', '2026-03-05T04:30Z', '2026-03-05T04:40Z', { zone: 'America/New_York' }), '2026-03-11');
+});
+
+test('finishing a repeating task creates the next one, once, with its subtasks and images', async () => {
+    const [ann, bob] = [await person('r-ann'), await person('r-bob')];
+    await join(ann, bob);
+    const project = await addProject(ann, 'Repeat');
+    const dueDate = new Date(Date.now() + 24 * 3600e3).toISOString();
+    const task = await addTask(ann, project, { name: 'Report', priority: 'high', assignee: ann.id, dueDate, repeat: 'weekly' });
+    const image = (await upload('r-ann', task._id, PNG)).body._id;
+    await ann.call('PUT', `/tasks/${task._id}`, { descriptionDoc: { type: 'doc', content: [{ type: 'image', attrs: { id: image } }] } });
+    const subtask = await addTask(ann, project, { name: 'Step', parent: task._id });
+    await ann.call('PUT', `/tasks/${subtask._id}`, { status: 'done' });
+    assert.equal((await ann.call('PUT', `/tasks/${subtask._id}`, { repeat: 'daily' })).status, 400);
+    assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { repeat: 'hourly' })).status, 400);
+
+    const finish = (who, id) => who.call('PUT', `/tasks/${id}`, { status: 'done', timeZone: 'Asia/Kolkata' });
+    const answers = await Promise.all([finish(bob, task._id), finish(bob, task._id)]);
+    const created = answers.map((a) => a.body.next).filter(Boolean);
+    assert.equal(created.length, 1); // Not twice, even at the same moment
+    const next = (await ann.call('GET', `/tasks/${created[0].key}`)).body;
+    assert.deepEqual([next.name, next.priority, next.status, next.repeat, next.assignee._id], ['Report', 'high', 'todo', 'weekly', ann.id]);
+    assert.ok(Math.abs(new Date(next.dueDate) - new Date(dueDate) - 7 * 24 * 3600e3) < 24 * 3600e3);
+    assert.deepEqual(next.subtasks.map((s) => [s.name, s.status]), [['Step', 'todo']]);
+    assert.ok((await inbox(ann)).summary.includes('assigned|r-bob|Report'));
+
+    // The repeat has moved on, so finishing the old one again does nothing
+    await ann.call('PUT', `/tasks/${task._id}`, { status: 'todo' });
+    const again = (await finish(ann, task._id)).body;
+    assert.deepEqual([again.next, again.repeat], [null, null]);
+
+    await ann.call('DELETE', `/tasks/${task._id}`);
+    assert.equal((await download('r-ann', image)).status, 200); // Still shown by the next one
+    await ann.call('DELETE', `/tasks/${next._id}`);
+    assert.equal((await download('r-ann', image)).status, 404);
+});
+
 test('deleting a project or team deletes what is inside it, and nothing else', async () => {
     const Task = mongoose.model('Task');
     const Project = mongoose.model('Project');

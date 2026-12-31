@@ -6,6 +6,7 @@ const taskRoutes = require('./routes/taskRoutes');
 const teamRoutes = require('./routes/teamRoutes');
 const discussionRoutes = require('./routes/discussionRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const searchRoutes = require('./routes/searchRoutes');
 const requireAuth = require('./middleware/auth');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -22,6 +23,7 @@ app.use(express.json({ limit: '500kb' })); // Room for long descriptions
 app.use('/api', teamRoutes);
 app.use('/api', discussionRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/search', searchRoutes);
 app.use('/api/projects', projectRoutes);
 app.use('/api/tasks', taskRoutes);
 

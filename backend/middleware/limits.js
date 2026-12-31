@@ -17,7 +17,7 @@ const limit = (windowMs, max, message) =>
 // Far more than normal use, which is a few requests per click
 const requestLimit = limit(MINUTE, 600, 'Too many requests. Please wait a minute and try again.');
 
-// Images fill the database fastest
-const imageLimit = limit(60 * MINUTE, 100, 'You have added a lot of images. Please try again in an hour.');
+// Images and files fill the database fastest
+const uploadLimit = limit(60 * MINUTE, 100, 'You have added a lot of images and files. Please try again in an hour.');
 
-module.exports = { requestLimit, imageLimit };
+module.exports = { requestLimit, uploadLimit };

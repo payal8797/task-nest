@@ -3,7 +3,7 @@ const Project = require('../models/Project');
 const Task = require('../models/Task');
 const Activity = require('../models/Activity');
 
-const TRACKED = ['name', 'description', 'status', 'priority', 'assignee', 'dueDate', 'project'];
+const TRACKED = ['name', 'description', 'status', 'priority', 'assignee', 'dueDate', 'repeat', 'project'];
 
 const nameOf = async (model, id) => (id ? (await model.findById(id).select('name'))?.name ?? null : null);
 

@@ -2,16 +2,20 @@ const Comment = require('../models/Comment');
 const Activity = require('../models/Activity');
 const Attachment = require('../models/Attachment');
 const Notification = require('../models/Notification');
+const Project = require('../models/Project');
 const Task = require('../models/Task');
+const { recordForAll } = require('../utils/activity');
 const handleError = require('../utils/handleError');
 const { notify } = require('../utils/notify');
 const { readRichText } = require('../utils/richText');
 const { findProject, findTeam, isAdmin } = require('../utils/access');
 
-// Comments, history and images of a task. Everything is reached through its task,
+// Comments, history, images and files of a task. Everything is reached through its task,
 // which must be in one of the user's teams.
 
 const MAX_IMAGES_PER_TASK = 100;
+const MAX_FILES_PER_TASK = 20;
+const MAX_TEAM_FILE_BYTES = 100 * 1024 * 1024; // The free database holds 512 MB for everyone
 
 // Sets req.task and req.team, or answers 404
 const loadTask = async (req, res, taskId) => {
@@ -124,7 +128,7 @@ const imageType = (data) => {
 const addImage = withTask(async (req, res) => {
     const contentType = Buffer.isBuffer(req.body) ? imageType(req.body) : null;
     if (!contentType) return res.status(400).json({ message: 'Images must be PNG, JPEG, GIF or WebP' });
-    if ((await Attachment.countDocuments({ task: req.task._id })) >= MAX_IMAGES_PER_TASK) {
+    if ((await Attachment.countDocuments({ task: req.task._id, name: null })) >= MAX_IMAGES_PER_TASK) {
         return res.status(400).json({ message: `A task can have up to ${MAX_IMAGES_PER_TASK} images` });
     }
     const image = await Attachment.create({
@@ -139,7 +143,7 @@ const addImage = withTask(async (req, res) => {
 // @route   GET /api/images/:id
 const getImage = async (req, res) => {
     try {
-        const image = await Attachment.findById(req.params.id);
+        const image = await Attachment.findOne({ _id: req.params.id, name: null });
         if (!image) return res.status(404).json({ message: 'Image not found' });
         if (!(await loadTask(req, res, image.task))) return;
         res.set({
@@ -153,4 +157,70 @@ const getImage = async (req, res) => {
     }
 };
 
-module.exports = { getTimeline, addComment, editComment, deleteComment, addImage, getImage };
+// The total size of the files on a team's tasks
+const teamFileBytes = async (team) => {
+    const projects = await Project.distinct('_id', { team: team._id });
+    const [total] = await Attachment.aggregate([
+        { $match: { name: { $ne: null }, task: { $in: await Task.distinct('_id', { project: { $in: projects } }) } } },
+        { $group: { _id: null, bytes: { $sum: '$size' } } },
+    ]);
+    return total?.bytes ?? 0;
+};
+
+// The request body is the file itself, always sent as application/octet-stream
+// @route   POST /api/tasks/:id/files?name=
+const addFile = withTask(async (req, res) => {
+    const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+    if (!name) return res.status(400).json({ message: 'The file needs a name' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ message: 'This file is empty' });
+    if ((await Attachment.countDocuments({ task: req.task._id, name: { $ne: null } })) >= MAX_FILES_PER_TASK) {
+        return res.status(400).json({ message: `A task can have up to ${MAX_FILES_PER_TASK} files` });
+    }
+    if ((await teamFileBytes(req.team)) + req.body.length > MAX_TEAM_FILE_BYTES) {
+        return res.status(400).json({ message: 'Your team has used its 100 MB for files. Delete some you no longer need, then try again.' });
+    }
+    const file = await Attachment.create({
+        task: req.task._id,
+        uploadedBy: req.user._id,
+        contentType: 'application/octet-stream',
+        name,
+        size: req.body.length,
+        data: req.body,
+    });
+    await recordForAll([req.task._id], req.user._id, 'file', null, name);
+    res.status(201).json({ _id: file._id, name, size: file.size });
+});
+
+const withFile = (handler) => async (req, res) => {
+    try {
+        req.file = await Attachment.findOne({ _id: req.params.id, name: { $ne: null } });
+        if (!req.file) return res.status(404).json({ message: 'File not found' });
+        if (await loadTask(req, res, req.file.task)) await handler(req, res);
+    } catch (err) {
+        handleError(res, err);
+    }
+};
+
+// Always a download, never shown by the browser, so a file can't run as a page of this site
+// @route   GET /api/files/:id
+const getFile = withFile(async (req, res) => {
+    res.set({
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': 'attachment',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
+    });
+    res.send(req.file.data);
+});
+
+// @route   DELETE /api/files/:id
+const deleteFile = withFile(async (req, res) => {
+    if (!req.file.uploadedBy.equals(req.user._id) && !isAdmin(req, req.team)) {
+        return res.status(403).json({ message: 'You can only delete files you added' });
+    }
+    await req.file.deleteOne();
+    await recordForAll([req.task._id], req.user._id, 'file', req.file.name, null);
+    res.json({ message: 'File deleted' });
+});
+
+module.exports = { getTimeline, addComment, editComment, deleteComment, addImage, getImage, addFile, getFile, deleteFile };

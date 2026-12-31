@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Form, Modal, Select, message } from 'antd';
 import { createTaskWithImages } from '../api/createTaskWithImages';
+import { announceNext } from './repeat';
 import { initialStatus } from './taskOptions';
 import TaskFields, { toTaskData } from './TaskFields';
 
@@ -12,12 +13,14 @@ const AddTaskModal = ({ open, projectId, projects, members, team, defaultAssigne
     const handleSubmit = async (values) => {
         setSaving(true);
         try {
-            const { task, failed } = await createTaskWithImages({ project: projectId, ...toTaskData(values) });
-            if (failed) {
-                message.warning(`${task.key} created, but ${failed === 1 ? 'an image' : `${failed} images`} could not be added. Open the task to try again.`, 8);
+            const { task, failed, failedFiles } = await createTaskWithImages({ project: projectId, ...toTaskData(values) });
+            const missing = [...(failed ? [failed === 1 ? 'an image' : `${failed} images`] : []), ...failedFiles];
+            if (missing.length) {
+                message.warning(`${task.key} created, but ${missing.join(', ')} could not be added. Open the task to try again.`, 8);
             } else {
                 message.success(`${task.key} created`);
             }
+            announceNext(task.next);
             onCreated(task);
         } catch (error) {
             message.error(error.message);

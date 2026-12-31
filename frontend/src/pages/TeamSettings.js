@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Button, Input, Modal, Select, Space, Spin, Typography, message } from 'antd';
+import { Button, Input, Modal, Select, Spin, Typography, message } from 'antd';
+import { EditOutlined } from '@ant-design/icons';
 import { createInvite, deleteTeam, fetchTeam, removeMember, renameTeam, updateMemberRole } from '../api/teamAPI';
 import { useNavigate } from 'react-router-dom';
 import LabelEditor from '../components/LabelEditor';
@@ -12,16 +13,14 @@ const ROLES = [{ value: 'admin', label: 'Admin' }, { value: 'member', label: 'Me
 const TeamSettings = () => {
     const { user, team, refresh } = useApp();
     const [details, setDetails] = useState(null);
-    const [name, setName] = useState('');
+    const [newName, setNewName] = useState(null); // null: rename dialog closed
     const [confirmText, setConfirmText] = useState(null); // null: delete dialog closed
     const navigate = useNavigate();
     const [inviteLink, setInviteLink] = useState(null);
 
     const load = useCallback(async () => {
         try {
-            const result = await fetchTeam(team._id);
-            setDetails(result);
-            setName(result.name);
+            setDetails(await fetchTeam(team._id));
         } catch (error) {
             message.error(error.message);
         }
@@ -38,6 +37,19 @@ const TeamSettings = () => {
         try {
             await change();
             message.success(success);
+            await refresh();
+            await load();
+        } catch (error) {
+            message.error(error.message);
+        }
+    };
+
+    const handleRename = async () => {
+        if (!newName.trim()) return;
+        try {
+            await renameTeam(team._id, newName);
+            setNewName(null);
+            message.success('Team renamed');
             await refresh();
             await load();
         } catch (error) {
@@ -90,7 +102,13 @@ const TeamSettings = () => {
 
     return (
         <div className="settings">
-            <h1 className="page-title">{details.name}</h1>
+            <div className="page-title">
+                <h1>{details.name}</h1>
+                {isAdmin && (
+                    <Button type="text" size="small" icon={<EditOutlined />} aria-label="Edit team name" title="Edit team name"
+                        onClick={() => setNewName(details.name)} />
+                )}
+            </div>
 
             <section>
                 <h2>Members</h2>
@@ -151,25 +169,23 @@ const TeamSettings = () => {
 
             {isAdmin && (
                 <section>
-                    <h2>Team name</h2>
-                    <Space.Compact style={{ width: '100%', maxWidth: 420, marginTop: 8 }}>
-                        <Input aria-label="Team name" value={name} onChange={(e) => setName(e.target.value)} />
-                        <Button disabled={!name.trim() || name === details.name}
-                            onClick={() => run(() => renameTeam(team._id, name), 'Team renamed')}>
-                            Rename
-                        </Button>
-                    </Space.Compact>
-                </section>
-            )}
-
-            {isAdmin && (
-                <section>
                     <h2>Delete team</h2>
                     <p>Deletes the team and all of its projects and tasks, for everyone. This cannot be undone.</p>
                     <Button danger onClick={() => setConfirmText('')}>Delete team</Button>
                 </section>
             )}
 
+            <Modal
+                title="Team name"
+                open={newName !== null}
+                onOk={handleRename}
+                okText="Save name"
+                okButtonProps={{ disabled: !newName?.trim() }}
+                onCancel={() => setNewName(null)}
+            >
+                <Input aria-label="Team name" maxLength={60} value={newName ?? ''} onChange={(e) => setNewName(e.target.value)} onPressEnter={handleRename} />
+                <p className="hint">Everyone in the team sees this name.</p>
+            </Modal>
             <Modal
                 title={`Delete ${details.name}?`}
                 open={confirmText !== null}
