@@ -285,14 +285,17 @@ button:focus-visible {
 .rich-image { display: block; }
 .rich-image img { display: block; max-width: 100%; max-height: 460px; width: auto; border: 1px solid var(--line); border-radius: 8px; }
 .ant-modal .rich-image img { max-height: 220px; }
-.ant-modal .rich-editor .rich-text { max-height: 40vh; }
+.ant-modal .rich-editor .rich-text:not([style*='height']) { max-height: 40vh; }
 .rich-image.selected img { outline: 2px solid var(--teal); outline-offset: 2px; }
 .rich-image .ant-image-img { cursor: zoom-in; }
 .rich-image-note { display: block; padding: 24px; border-radius: 8px; text-align: center; color: var(--muted); background: var(--column); }
 
 .rich-editor { border: 1px solid #c9d6d6; border-radius: 10px; background: #fff; }
 .rich-editor:focus-within { border-color: var(--teal); box-shadow: 0 0 0 2px var(--egg-soft); }
-.rich-editor .rich-text { max-height: 60vh; overflow-y: auto; }
+.rich-editor .rich-text { min-height: 72px; max-height: 60vh; overflow-y: auto; resize: vertical; }
+/* Dragging the corner sets a height, which then replaces growing with the text */
+.rich-editor .rich-text[style*='height'] { max-height: none; }
+.rich-editor .rich-text[style*='height'] .tiptap { min-height: 100%; box-sizing: border-box; }
 .rich-editor .tiptap { min-height: 72px; padding: 12px 14px; }
 .task-page-head .rich-editor .tiptap { min-height: 160px; }
 .rich-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 6px 8px; border-top: 1px solid var(--line); }
@@ -332,6 +335,12 @@ button:focus-visible {
 .settings h2 { margin-bottom: 4px; font-size: 16px; font-weight: 650; }
 .settings section > p { margin-bottom: 12px; color: var(--muted); max-width: 60ch; }
 .ant-modal-header { margin-bottom: 16px !important; }
+/* Long dialogs scroll between their title and buttons. The side padding leaves room for focus outlines. */
+.ant-modal:not(.ant-modal-confirm) { top: 40px; padding-bottom: 40px; }
+.ant-modal:not(.ant-modal-confirm) .ant-modal-body {
+  max-height: calc(100vh - 220px); max-height: calc(100dvh - 220px);
+  margin: 0 -12px; padding: 2px 12px; overflow-y: auto; overscroll-behavior: contain;
+}
 
 .member { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
 .member > .ant-btn { width: 84px; }

@@ -6,6 +6,16 @@ const { findTeam, isAdmin, teamIdsInScope, findProject } = require('../utils/acc
 
 // All routes require login and only reach projects in the user's own teams
 
+// Someone else can take the same key between choosing and saving it. Then choose again.
+const createWithKey = async (fields, attempts = 10) => {
+    try {
+        return await Project.create({ ...fields, key: await generateProjectKey(fields.name) });
+    } catch (err) {
+        if (err.code !== 11000 || attempts <= 1) throw err;
+        return createWithKey(fields, attempts - 1);
+    }
+};
+
 // @desc    Create a new project
 // @route   POST /api/projects
 const createProject = async (req, res) => {
@@ -14,14 +24,7 @@ const createProject = async (req, res) => {
         const team = findTeam(req, req.body.team);
         if (!team) return res.status(400).json({ message: 'A valid team is required' });
 
-        const project = await Project.create({
-            name,
-            description,
-            icon,
-            fav,
-            team: team._id,
-            key: await generateProjectKey(name),
-        });
+        const project = await createWithKey({ name, description, icon, fav, team: team._id });
         res.status(201).json(project);
     } catch (error) {
         handleError(res, error);

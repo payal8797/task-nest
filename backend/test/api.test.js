@@ -123,6 +123,13 @@ test('numbers tasks within a project and finds them by short ID', async () => {
     assert.equal((await ann.call('GET', `/tasks/${second.key.toLowerCase()}`)).body.name, 'Two');
 });
 
+test('projects created at the same moment get different IDs', async () => {
+    const ann = await person('racer');
+    const made = await Promise.all(Array.from({ length: 6 }, () => ann.call('POST', '/projects', { name: 'Racing', team: ann.team })));
+    assert.deepEqual(made.map((r) => r.status), Array(6).fill(201));
+    assert.equal(new Set(made.map((r) => r.body.key)).size, 6);
+});
+
 test('a task moved to another project gets a new ID, and the old one still finds it', async () => {
     const ann = await person('mover');
     const [from, to] = [await addProject(ann, 'From'), await addProject(ann, 'Target')];
