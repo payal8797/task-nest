@@ -11,6 +11,9 @@
 # production
 /build
 
+# copies of the live database
+/backups
+
 # misc
 .DS_Store
 .env

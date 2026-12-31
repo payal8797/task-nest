@@ -11,6 +11,10 @@ if (!process.env.SUPABASE_URL || process.env.SUPABASE_URL.includes('YOUR-PROJECT
     process.exit(1);
 }
 
+if (process.env.NODE_ENV === 'production' && !process.env.FRONTEND_URL) {
+    console.warn('FRONTEND_URL is not set, so any website may call this API. Set it to the address of the frontend.');
+}
+
 const PORT = process.env.PORT || 5001;
 
 const start = async () => {

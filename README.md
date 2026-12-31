@@ -92,6 +92,16 @@ Make sure you have the following installed:
 ### Running the Application
     npm start  
 
+### Hosting
+    On the server, also set `FRONTEND_URL` to the address of the frontend, so other websites can't use the API.
+
+### Backups
+    npm run backup      (in backend; saves the live database to backend/backups)
+    npm run restore     (in backend; puts the newest backup into an empty local database)
+
+    Both need MongoDB's database tools (`brew install mongodb/brew/mongodb-database-tools`), and `backup`
+    needs `LIVE_MONGODB_URI` in `backend/.env`. Backups hold people's names and emails, so keep them private.
+
 ### Running the Tests
     npm test        (in backend; needs MongoDB running, uses its own `tasknest_test` database)
     npm test        (in frontend)

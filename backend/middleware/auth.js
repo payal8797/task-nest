@@ -3,6 +3,7 @@ const User = require('../models/User');
 const Team = require('../models/Team');
 const Project = require('../models/Project');
 const handleError = require('../utils/handleError');
+const { requestLimit } = require('./limits');
 
 let verifyOptions;
 let keySet;
@@ -44,16 +45,15 @@ const createUser = async (claims) => {
     return user;
 };
 
-// Requires a valid "Authorization: Bearer <token>" header. Sets req.user and req.teams.
-const requireAuth = async (req, res, next) => {
+// Requires a valid "Authorization: Bearer <token>" header. Sets req.claims.
+const checkToken = async (req, res, next) => {
     const [scheme, token] = (req.headers.authorization || '').split(' ');
     if (scheme !== 'Bearer' || !token) {
         return res.status(401).json({ message: 'Please log in' });
     }
 
-    let claims;
     try {
-        claims = await verifyToken(token);
+        req.claims = await verifyToken(token);
     } catch (err) {
         // Can't reach Supabase: our problem, not a bad token, so don't log the user out
         if (!(err instanceof errors.JOSEError) || err instanceof errors.JWKSTimeout || err.code === 'ERR_JOSE_GENERIC') {
@@ -62,8 +62,13 @@ const requireAuth = async (req, res, next) => {
         }
         return res.status(401).json({ message: 'Session expired, please log in again' });
     }
+    next();
+};
 
+// Sets req.user and req.teams
+const loadUser = async (req, res, next) => {
     try {
+        const { claims } = req;
         req.user = (await User.findOne({ supabaseId: claims.sub })) || (await createUser(claims));
         req.teams = await Team.find({ 'members.user': req.user._id }).sort({ createdAt: 1 });
     } catch (err) {
@@ -72,4 +77,5 @@ const requireAuth = async (req, res, next) => {
     next();
 };
 
-module.exports = requireAuth;
+// The limit comes before anything that uses the database
+module.exports = [checkToken, requestLimit, loadUser];

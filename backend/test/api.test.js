@@ -63,6 +63,7 @@ before(async () => {
     });
     await listen(authServer);
     process.env.SUPABASE_URL = urlOf(authServer);
+    process.env.FRONTEND_URL = 'https://app.example/, https://other.example';
 
     apiServer = http.createServer(require('../app'));
     await Promise.all(Object.values(mongoose.models).map((model) => model.init())); // Unique indexes
@@ -79,6 +80,29 @@ after(async () => {
 test('rejects missing, invalid, expired and foreign tokens', async () => {
     const tokens = [null, 'x.y.z', await tokenFor('eve', { expires: 1 }), await tokenFor('eve', { issuer: 'http://evil' })];
     for (const token of tokens) assert.equal((await request(token, 'GET', '/me')).status, 401);
+});
+
+test('sends security headers and lets only the frontend call it from a browser', async () => {
+    const allowedFor = async (origin) => {
+        const response = await fetch(`${urlOf(apiServer)}/api/me`, { headers: { origin } });
+        assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(response.headers.get('x-powered-by'), null);
+        return response.headers.get('access-control-allow-origin');
+    };
+    assert.equal(await allowedFor('https://app.example'), 'https://app.example');
+    assert.equal(await allowedFor('https://evil.example'), null);
+});
+
+test('slows down one account that sends too much, without affecting others', async () => {
+    const [busy, calm] = [await person('busy'), await person('calm')];
+    const statuses = [];
+    for (let i = 0; i < 13; i++) {
+        statuses.push(...(await Promise.all(Array.from({ length: 50 }, () => busy.call('GET', '/me')))).map((r) => r.status));
+    }
+    assert.equal(statuses.filter((s) => s === 200).length, 599); // One was used to log in
+    assert.equal(statuses.filter((s) => s === 429).length, 51);
+    assert.match((await busy.call('GET', '/me')).body.message, /Too many requests/);
+    assert.equal((await calm.call('GET', '/me')).status, 200);
 });
 
 test('creates one team for a new user, even with parallel first requests', async () => {

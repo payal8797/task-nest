@@ -18,7 +18,7 @@ const nextTaskKey = async (projectId) => {
     const project = await Project.findByIdAndUpdate(
         projectId,
         { $inc: { taskCounter: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
     );
     return project ? `${project.key}-${project.taskCounter}` : null;
 };
