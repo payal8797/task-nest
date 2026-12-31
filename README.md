@@ -114,7 +114,7 @@ Make sure you have the following installed:
 
 ### Running the Tests
     npm test        (in backend; needs MongoDB running, uses its own `tasknest_test` database)
-    npm test        (in frontend)
+    npm test        (in frontend; checks each part of the screen with made-up data, so nothing else needs to run)
 
 
 
