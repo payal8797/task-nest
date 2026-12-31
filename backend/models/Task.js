@@ -1,6 +1,12 @@
 const mongoose = require('mongoose');
 
 const TaskSchema = new mongoose.Schema({
+    // Short ID such as "WEBS-42"
+    key: {
+        type: String,
+        unique: true,
+        sparse: true,
+    },
     name: {
         type: String,
         required: true,
@@ -20,13 +26,22 @@ const TaskSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['todo', 'inprogess', 'done'],
+        enum: ['todo', 'inprogress', 'done'],
         default: 'todo',
     },
     project: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Project',
         default: null,
+    },
+    assignee: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+    },
+    createdBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
     },
     createdAt: {
         type: Date,

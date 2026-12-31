@@ -1,0 +1,17 @@
+const express = require('express');
+const router = express.Router();
+const team = require('../controllers/teamController');
+
+router.get('/me', team.getMe);
+
+router.post('/teams', team.createTeam);
+router.get('/teams/:id', team.loadTeam, team.getTeam);
+router.put('/teams/:id', team.loadTeam, team.requireAdmin, team.renameTeam);
+router.post('/teams/:id/invite', team.loadTeam, team.requireAdmin, team.createInvite);
+router.put('/teams/:id/members/:userId', team.loadTeam, team.requireAdmin, team.updateMemberRole);
+router.delete('/teams/:id/members/:userId', team.loadTeam, team.removeMember);
+
+router.get('/invites/:token', team.getInvite);
+router.post('/invites/:token/accept', team.acceptInvite);
+
+module.exports = router;

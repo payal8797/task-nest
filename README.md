@@ -15,7 +15,14 @@
    - **Due Date**: Set deadlines to stay organized.  
    - **Status**: Manage tasks with three statuses - `To-Do`, `In Progress`, and `Done`.  
 
+### 👥 **Teams**  
+- Projects belong to a team, and only its members can see them.  
+- Admins invite people with a link, manage roles and delete projects.  
+
 ### 🗓️ **Task Views**  
+- Every view is a drag-and-drop board with search, filters and sorting.  
+- Each task has its own page and a short ID such as `WEBS-42`.  
+- **My Tasks**: Everything assigned to you.  
 - **Tasks Due Today**: View tasks that are due today at a glance.  
 - **Upcoming Tasks**: Stay ahead with tasks scheduled in the near future.  
 - **Backlog**: Keep track of tasks that are overdue or not yet started.  
@@ -30,7 +37,8 @@
 | **Backend**            | Node.js with Express.js       |  
 | **Database**           | MongoDB                      |  
 | **State Management**   | React hooks (`useState`, `useEffect`) |  
-| **Date Management**    | Moment.js                    |  
+| **Date Management**    | Day.js                       |  
+| **Login**              | Supabase Auth                |  
 
 ---
 
@@ -63,8 +71,22 @@ Make sure you have the following installed:
     npm install  
 
 3. **Set up environment variables:**
-    PORT=5000  
+    `backend/.env`:
+    PORT=5001
     MONGODB_URI=<your-mongodb-connection-string>  
+
+    `backend/.env.local` (not in git):
+    SUPABASE_URL=https://<your-project>.supabase.co
+
+    `frontend/.env`:
+    REACT_APP_API_URL=http://localhost:5001/api
+
+    `frontend/.env.local` (not in git):
+    REACT_APP_SUPABASE_URL=https://<your-project>.supabase.co
+    REACT_APP_SUPABASE_PUBLISHABLE_KEY=<your-publishable-key>
+
+    In Supabase, under Authentication > URL Configuration, add `http://localhost:3000/**`
+    to the redirect URLs so email links return to the app.
 
 
 ### Running the Application
