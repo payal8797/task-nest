@@ -92,6 +92,10 @@ Make sure you have the following installed:
 ### Running the Application
     npm start  
 
+### Google login (optional)
+    Switch on Google under Authentication > Sign In / Providers in Supabase, with a client ID and secret
+    from Google Cloud. The "Continue with Google" button then appears by itself.
+
 ### Hosting
     On the server, also set `FRONTEND_URL` to the address of the frontend, so other websites can't use the API.
 
