@@ -25,14 +25,16 @@ const TaskSchema = new mongoose.Schema({
         default: 'low',
     },
     status: {
-        type: String,
-        enum: ['todo', 'inprogress', 'done'],
-        default: 'todo',
+        type: String, // The key of one of the team's statuses
     },
     project: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Project',
         default: null,
+    },
+    // Place in the "Manual" sort order. Unset until someone moves the task by hand.
+    position: {
+        type: Number,
     },
     assignee: {
         type: mongoose.Schema.Types.ObjectId,

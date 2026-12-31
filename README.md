@@ -13,7 +13,7 @@
 - Add tasks inside projects with the following details:  
    - **Priority**: Low, Medium, or High.  
    - **Due Date**: Set deadlines to stay organized.  
-   - **Status**: Manage tasks with three statuses - `To-Do`, `In Progress`, and `Done`.  
+   - **Status**: Backlog, To do, In progress, In review and Done. Team admins can change these in Team settings.  
 
 ### 👥 **Teams**  
 - Projects belong to a team, and only its members can see them.  
@@ -22,10 +22,10 @@
 ### 🗓️ **Task Views**  
 - Every view is a drag-and-drop board with search, filters and sorting.  
 - Each task has its own page and a short ID such as `WEBS-42`.  
-- **My Tasks**: Everything assigned to you.  
-- **Tasks Due Today**: View tasks that are due today at a glance.  
-- **Upcoming Tasks**: Stay ahead with tasks scheduled in the near future.  
-- **Backlog**: Keep track of tasks that are overdue or not yet started.  
+- **My Tasks**: Everything assigned to you, with a count of what's overdue.  
+- **All Tasks**: Everything in the team.  
+- Filter any board by due date: overdue, today, next 7 days or no date.  
+- Sort by **Manual** to arrange cards by hand.  
 
 ---
 
@@ -92,6 +92,10 @@ Make sure you have the following installed:
 ### Running the Application
     npm start  
 
+### Running the Tests
+    npm test        (in backend; needs MongoDB running, uses its own `tasknest_test` database)
+    npm test        (in frontend)
+
 
 
 ## **Features** 📝  
@@ -103,9 +107,7 @@ Make sure you have the following installed:
   Set task name, description, priority, due date, and status.  
 
 - **View Tasks**:  
-  - **Due Today**: Tasks due on the current day.  
-  - **Upcoming**: Tasks planned for the future.  
-  - **Backlog**: Tasks overdue or pending.  
+  - **My Tasks** and **All Tasks**, with filters for due date, status, priority and assignee.  
 
 - **Update or Delete Projects** as required.  
 - **Update or Delete Tasks** as required.  

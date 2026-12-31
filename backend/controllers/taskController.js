@@ -2,6 +2,7 @@ const Task = require('../models/Task');
 const Project = require('../models/Project');
 const handleError = require('../utils/handleError');
 const { nextTaskKey } = require('../utils/keys');
+const { initialStatus } = require('../utils/statuses');
 const { findTeam, teamIdsInScope, findProject } = require('../utils/access');
 
 const RELATIONS = [
@@ -10,7 +11,7 @@ const RELATIONS = [
     { path: 'createdBy', select: 'name email' },
 ];
 
-const EDITABLE_FIELDS = ['name', 'description', 'dueDate', 'priority', 'status', 'project', 'assignee'];
+const EDITABLE_FIELDS = ['name', 'description', 'dueDate', 'priority', 'status', 'project', 'assignee', 'position'];
 
 // Only the fields that were actually sent, so partial updates leave the rest alone
 const pickFields = (body) =>
@@ -18,14 +19,18 @@ const pickFields = (body) =>
         EDITABLE_FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, body[field]])
     );
 
-// Checks that the project is one the user can reach and the assignee is in its team.
+// Checks that the project is one the user can reach, and that the assignee and status
+// belong to its team. Fills in the status if there is none.
 // Returns an error message, or null if all is well.
-const checkProjectAndAssignee = async (req, task) => {
+const checkAgainstTeam = async (req, task) => {
     const project = task.project && (await findProject(req, task.project));
     if (!project) return 'A valid project is required';
-    if (task.assignee && !findTeam(req, project.team).roleOf(task.assignee)) {
+    const team = findTeam(req, project.team);
+    if (task.assignee && !team.roleOf(task.assignee)) {
         return "The assignee must be in the project's team";
     }
+    if (!task.status) task.status = initialStatus(team.statuses);
+    if (!team.statuses.some((s) => s.key === task.status)) return 'This team has no such status';
     return null;
 };
 
@@ -33,12 +38,6 @@ const checkProjectAndAssignee = async (req, task) => {
 const findTask = async (req, filter) => {
     const task = await Task.findOne(filter);
     return task && task.project && (await findProject(req, task.project)) ? task : null;
-};
-
-const startOfToday = () => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return today;
 };
 
 // Sends the matching tasks from the user's teams, or from one team (?team=)
@@ -60,7 +59,7 @@ const createTask = async (req, res) => {
         const task = new Task({ ...pickFields(req.body), createdBy: req.user._id });
         await task.validate(); // Before reserving an ID, so bad input doesn't use one up
 
-        const problem = await checkProjectAndAssignee(req, task);
+        const problem = await checkAgainstTeam(req, task);
         if (problem) return res.status(400).json({ message: problem });
 
         task.key = await nextTaskKey(task.project);
@@ -104,8 +103,8 @@ const updateTask = async (req, res) => {
         task.set(pickFields(req.body));
         await task.validate();
 
-        if (task.isModified('project') || task.isModified('assignee')) {
-            const problem = await checkProjectAndAssignee(req, task);
+        if (['project', 'assignee', 'status'].some((field) => task.isModified(field))) {
+            const problem = await checkAgainstTeam(req, task);
             if (problem) return res.status(400).json({ message: problem });
         }
         // Moving to another project gives the task an ID from that project
@@ -130,31 +129,6 @@ const deleteTask = async (req, res) => {
     }
 };
 
-// Tasks due today
-const getTasksDueToday = (req, res) => {
-    const today = startOfToday();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate() + 1);
-    return sendTasks(req, res, { dueDate: { $gte: today, $lt: tomorrow } }, { dueDate: 1 });
-};
-
-// Tasks upcoming in the next 3 months
-const getUpcomingTasks = (req, res) => {
-    const today = startOfToday();
-    const threeMonthsLater = new Date();
-    threeMonthsLater.setMonth(today.getMonth() + 3);
-    return sendTasks(req, res, { dueDate: { $gte: today, $lte: threeMonthsLater } }, { dueDate: 1 });
-};
-
-// Tasks in the past whose status is not 'done'
-const getBacklogTasks = (req, res) =>
-    sendTasks(
-        req,
-        res,
-        { status: { $in: ['todo', 'inprogress'] }, dueDate: { $lt: startOfToday() } },
-        { dueDate: 1 }
-    );
-
 module.exports = {
     createTask,
     getAllTasks,
@@ -163,7 +137,4 @@ module.exports = {
     getTasksByProject,
     updateTask,
     deleteTask,
-    getTasksDueToday,
-    getUpcomingTasks,
-    getBacklogTasks,
 };

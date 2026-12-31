@@ -2,16 +2,12 @@ import React from 'react';
 import { DatePicker, Form, Input, Select } from 'antd';
 import dayjs from 'dayjs';
 import { Person, Priority, StatusIcon } from './bits';
-import { PRIORITIES, STATUSES, memberOptions } from './taskOptions';
+import { PRIORITIES, memberOptions } from './taskOptions';
 
-const statusOptions = STATUSES.map(({ value, label }) => ({
-    value,
-    label: <span className="icon-label"><StatusIcon status={value} />{label}</span>,
-}));
 const priorityOptions = PRIORITIES.map(({ value }) => ({ value, label: <Priority value={value} showLabel /> }));
 
 // Form fields shared by the "Add task" dialog and the task page
-const TaskFields = ({ members }) => (
+const TaskFields = ({ members, statuses }) => (
     <div className="task-fields">
         <div>
             <Form.Item name="name" label="Name" className="task-name" rules={[{ required: true, whitespace: true, message: 'Give the task a name' }]}>
@@ -24,7 +20,12 @@ const TaskFields = ({ members }) => (
         </div>
         <div className="task-properties">
             <Form.Item name="status" label="Status">
-                <Select options={statusOptions} />
+                <Select
+                    options={statuses.map((status) => ({
+                        value: status.key,
+                        label: <span className="icon-label"><StatusIcon status={status} statuses={statuses} />{status.name}</span>,
+                    }))}
+                />
             </Form.Item>
             <Form.Item name="priority" label="Priority">
                 <Select options={priorityOptions} />

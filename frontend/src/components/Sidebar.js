@@ -1,51 +1,36 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Button, Divider, Dropdown, Input, Modal, Select, message } from 'antd';
 import * as Icons from '@ant-design/icons';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { deleteProject, fetchProjects as fetchTeamProjects } from '../api/projectAPI';
+import { deleteProject } from '../api/projectAPI';
 import { createTeam } from '../api/teamAPI';
 import { useApp } from '../context/AppContext';
+import { useTeamData } from '../context/TeamData';
 import { Logo } from './Brand';
 import { Person } from './bits';
 import ProjectModal from './ProjectModal';
 
 const PAGES = [
-    { to: '/today', label: 'Today', icon: <Icons.CalendarOutlined /> },
-    { to: '/upcoming', label: 'Upcoming', icon: <Icons.ClockCircleOutlined /> },
-    { to: '/backlog', label: 'Overdue', icon: <Icons.ExclamationCircleOutlined /> },
     { to: '/my-tasks', label: 'My tasks', icon: <Icons.UserOutlined /> },
     { to: '/all-tasks', label: 'All tasks', icon: <Icons.UnorderedListOutlined /> },
 ];
 
 const Sidebar = () => {
     const { user, teams, team, selectTeam, refresh, logout } = useApp();
+    const { projects, refreshProjects, overdueCount, refreshOverdue } = useTeamData();
     const teamId = team?._id;
+    const [teamMenuOpen, setTeamMenuOpen] = useState(false);
     const navigate = useNavigate();
     const { pathname } = useLocation();
-    const [projects, setProjects] = useState([]);
     const [projectModal, setProjectModal] = useState({ open: false, project: null });
     const [newTeamName, setNewTeamName] = useState(null); // null: dialog closed
-
-    const fetchProjects = useCallback(async () => {
-        if (!teamId) return setProjects([]);
-        try {
-            const result = await fetchTeamProjects(teamId);
-            setProjects(result.sort((a, b) => Number(b.fav) - Number(a.fav)));
-        } catch (error) {
-            message.error(error.message);
-        }
-    }, [teamId]);
-
-    useEffect(() => {
-        fetchProjects();
-    }, [fetchProjects]);
 
     const closeProjectModal = () => setProjectModal((prev) => ({ ...prev, open: false }));
 
     const handleProjectSaved = (saved) => {
         const isNew = !projectModal.project;
         closeProjectModal();
-        fetchProjects();
+        refreshProjects();
         if (isNew) navigate(`/project/${saved._id}`);
     };
 
@@ -59,9 +44,10 @@ const Sidebar = () => {
                 try {
                     await deleteProject(project._id);
                     message.success('Project deleted');
-                    fetchProjects();
+                    refreshProjects();
+                    refreshOverdue();
                     // Whatever is open may be showing tasks that no longer exist
-                    navigate(pathname === '/today' || pathname === '/' ? '/all-tasks' : '/today');
+                    navigate(pathname === '/my-tasks' ? '/all-tasks' : '/my-tasks');
                 } catch (error) {
                     message.error(error.message);
                 }
@@ -80,7 +66,7 @@ const Sidebar = () => {
     const handleTeamChange = (id) => {
         selectTeam(id);
         // The open project or task belongs to the previous team
-        if (/^\/(project|task)\//.test(pathname)) navigate('/today');
+        if (/^\/(project|task)\//.test(pathname)) navigate('/my-tasks');
     };
 
     const handleCreateTeam = async () => {
@@ -98,28 +84,44 @@ const Sidebar = () => {
     return (
         <div className="sidebar">
             <div className="sidebar-top">
-                <Link to="/today" className="brand"><Logo />TaskNest</Link>
+                <Link to="/my-tasks" className="brand"><Logo />TaskNest</Link>
                 <Select
                     aria-label="Team"
                     placeholder="No team"
                     value={teamId}
                     onChange={handleTeamChange}
+                    open={teamMenuOpen}
+                    onDropdownVisibleChange={setTeamMenuOpen}
                     options={teams.map((t) => ({ value: t._id, label: t.name }))}
                     dropdownRender={(menu) => (
                         <>
                             {menu}
                             <Divider style={{ margin: '4px 0' }} />
-                            <Button type="text" block icon={<Icons.PlusOutlined />} onClick={() => setNewTeamName('')}>New team</Button>
+                            {team && (
+                                <Button className="team-menu-item" type="text" block icon={<Icons.SettingOutlined />}
+                                    onClick={() => { setTeamMenuOpen(false); navigate('/team'); }}>
+                                    Team settings
+                                </Button>
+                            )}
+                            <Button className="team-menu-item" type="text" block icon={<Icons.PlusOutlined />}
+                                onClick={() => { setTeamMenuOpen(false); setNewTeamName(''); }}>
+                                New team
+                            </Button>
                         </>
                     )}
                 />
             </div>
 
             <nav className="sidebar-scroll" aria-label="Main">
-                {[...PAGES, { to: '/team', label: 'Team', icon: <Icons.TeamOutlined /> }].map(({ to, label, icon }) => (
+                {PAGES.map(({ to, label, icon }) => (
                     <div className="nav-row" key={to}>
-                        <NavLink to={to} className={({ isActive }) => `nav-link${isActive || (to === '/today' && pathname === '/') ? ' active' : ''}`}>
+                        <NavLink to={to} className="nav-link">
                             <span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-name">{label}</span>
+                            {to === '/my-tasks' && overdueCount > 0 && (
+                                <span className="nav-count" title={`${overdueCount} overdue`}>
+                                    {overdueCount}<span className="sr-only"> overdue</span>
+                                </span>
+                            )}
                         </NavLink>
                     </div>
                 ))}

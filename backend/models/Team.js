@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { CATEGORIES, DEFAULT_STATUSES } = require('../utils/statuses');
 
 const MemberSchema = new mongoose.Schema(
     {
@@ -8,10 +9,21 @@ const MemberSchema = new mongoose.Schema(
     { _id: false }
 );
 
+const StatusSchema = new mongoose.Schema(
+    {
+        key: { type: String, required: true }, // Stored on tasks; never changes
+        name: { type: String, required: true },
+        category: { type: String, enum: CATEGORIES, required: true },
+    },
+    { _id: false }
+);
+
 const TeamSchema = new mongoose.Schema(
     {
         name: { type: String, required: [true, 'Team name is required'], trim: true },
         members: [MemberSchema],
+        // Board columns, in order
+        statuses: { type: [StatusSchema], default: () => DEFAULT_STATUSES },
         // One active invite link per team; creating a new one replaces the old one
         inviteToken: { type: String, unique: true, sparse: true, select: false },
         inviteExpiresAt: { type: Date, select: false },

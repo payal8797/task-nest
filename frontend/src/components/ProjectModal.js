@@ -48,8 +48,8 @@ const ProjectModal = ({ open, project, teamId, onClose, onSaved }) => {
                 initialValues={project || { icon: ICONS[0], fav: false }}
                 onFinish={handleSubmit}
             >
-                <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Give the project a name' }]}>
-                    <Input disabled={Boolean(project)} />
+                <Form.Item name="name" label="Name" extra={project && `Task IDs keep the ${project.key} prefix.`} rules={[{ required: true, whitespace: true, message: 'Give the project a name' }]}>
+                    <Input />
                 </Form.Item>
                 <Form.Item name="description" label="Description">
                     <Input.TextArea autoSize={{ minRows: 2 }} />

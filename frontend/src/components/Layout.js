@@ -20,7 +20,7 @@ const MainLayout = ({ children }) => {
                 {!isDesktop && (
                     <header className="topbar">
                         <Button type="text" icon={<MenuOutlined />} aria-label="Open menu" onClick={() => setMenuOpen(true)} />
-                        <Link to="/today" className="brand"><Logo size={24} />TaskNest</Link>
+                        <Link to="/my-tasks" className="brand"><Logo size={24} />TaskNest</Link>
                         <Drawer placement="left" width={280} open={menuOpen} onClose={() => setMenuOpen(false)} closable={false} styles={{ body: { padding: 0 } }}>
                             <Sidebar />
                         </Drawer>

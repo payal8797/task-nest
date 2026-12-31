@@ -4,12 +4,16 @@ import { Button, Form, Modal, Result, Space, Spin, message } from 'antd';
 import { DeleteOutlined, LinkOutlined } from '@ant-design/icons';
 import { deleteTask, fetchTask, updateTask } from '../api/taskAPI';
 import { fetchTeam } from '../api/teamAPI';
+import { useApp } from '../context/AppContext';
+import { useTeamData } from '../context/TeamData';
 import TaskFields, { toFormValues, toTaskData } from '../components/TaskFields';
-import { formatDate } from '../components/taskOptions';
+import { formatDate, withStatus } from '../components/taskOptions';
 
 const TaskDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { teams } = useApp();
+    const { refreshOverdue } = useTeamData();
     const [task, setTask] = useState(null);
     const [members, setMembers] = useState([]);
     const [error, setError] = useState(null);
@@ -40,6 +44,7 @@ const TaskDetails = () => {
         try {
             setTask(await updateTask(task._id, toTaskData(values)));
             setDirty(false);
+            refreshOverdue();
             message.success('Changes saved');
         } catch (err) {
             message.error(err.message);
@@ -66,6 +71,7 @@ const TaskDetails = () => {
             onOk: async () => {
                 try {
                     await deleteTask(task._id);
+                    refreshOverdue();
                     navigate(`/project/${task.project._id}`);
                 } catch (err) {
                     message.error(err.message);
@@ -76,6 +82,7 @@ const TaskDetails = () => {
     if (error) return <Result status="warning" title={error} />;
     if (!task) return <Spin style={{ display: 'block', marginTop: 48 }} />;
 
+    const { statuses } = teams.find((t) => t._id === task.project.team);
     return (
         <div className="task-page">
             <div className="task-page-bar">
@@ -91,11 +98,11 @@ const TaskDetails = () => {
                 key={task._id}
                 layout="vertical"
                 requiredMark={false}
-                initialValues={toFormValues(task)}
+                initialValues={toFormValues(withStatus(task, statuses))}
                 onFinish={handleSave}
                 onValuesChange={() => setDirty(true)}
             >
-                <TaskFields members={members} />
+                <TaskFields members={members} statuses={statuses} />
                 <div className="task-page-footer">
                     <Button type="primary" htmlType="submit" disabled={!dirty} loading={saving}>Save changes</Button>
                     <span>Created {task.createdBy && `by ${task.createdBy.name} `}on {formatDate(task.createdAt)}</span>

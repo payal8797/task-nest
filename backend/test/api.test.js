@@ -1,0 +1,224 @@
+// API tests. They need MongoDB running, and use their own database, which is erased each time.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const mongoose = require('mongoose');
+const jose = require('jose');
+
+const TEST_DB = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/tasknest_test';
+
+let privateKey;
+let authServer;
+let apiServer;
+
+const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const urlOf = (server) => `http://127.0.0.1:${server.address().port}`;
+
+const tokenFor = (name, { issuer = `${urlOf(authServer)}/auth/v1`, expires = '1h' } = {}) =>
+    new jose.SignJWT({ email: `${name}@example.com`, user_metadata: { name } })
+        .setProtectedHeader({ alg: 'ES256', kid: 'test' })
+        .setSubject(name)
+        .setIssuer(issuer)
+        .setAudience('authenticated')
+        .setExpirationTime(expires)
+        .sign(privateKey);
+
+const request = async (token, method, path, body) => {
+    const response = await fetch(`${urlOf(apiServer)}/api${path}`, {
+        method,
+        headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+        body: body && JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+};
+
+// Logs a new person in: { call, id, team }
+const person = async (name) => {
+    const token = await tokenFor(name);
+    const call = (...args) => request(token, ...args);
+    const { body } = await call('GET', '/me');
+    return { call, id: body.user._id, team: body.teams[0]._id };
+};
+
+const addProject = async (who, name) => (await who.call('POST', '/projects', { name, team: who.team })).body;
+const addTask = async (who, project, fields) => (await who.call('POST', '/tasks', { project: project._id, ...fields })).body;
+const join = async (admin, guest) => {
+    const { body } = await admin.call('POST', `/teams/${admin.team}/invite`);
+    return guest.call('POST', `/invites/${body.token}/accept`);
+};
+
+before(async () => {
+    const databaseName = new URL(TEST_DB).pathname.slice(1);
+    assert.match(databaseName, /test/, 'Refusing to erase a database without "test" in its name');
+    await mongoose.connect(TEST_DB, { serverSelectionTimeoutMS: 3000 });
+    await mongoose.connection.dropDatabase();
+
+    // Stands in for Supabase, which publishes the keys that tokens are checked against
+    const keys = await jose.generateKeyPair('ES256');
+    privateKey = keys.privateKey;
+    const publicKey = { ...(await jose.exportJWK(keys.publicKey)), kid: 'test', alg: 'ES256' };
+    authServer = http.createServer((req, res) => {
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ keys: [publicKey] }));
+    });
+    await listen(authServer);
+    process.env.SUPABASE_URL = urlOf(authServer);
+
+    apiServer = http.createServer(require('../app'));
+    await Promise.all(Object.values(mongoose.models).map((model) => model.init())); // Unique indexes
+    await listen(apiServer);
+});
+
+after(async () => {
+    apiServer?.close();
+    authServer?.close();
+    if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+});
+
+test('rejects missing, invalid, expired and foreign tokens', async () => {
+    const tokens = [null, 'x.y.z', await tokenFor('eve', { expires: 1 }), await tokenFor('eve', { issuer: 'http://evil' })];
+    for (const token of tokens) assert.equal((await request(token, 'GET', '/me')).status, 401);
+});
+
+test('creates one team for a new user, even with parallel first requests', async () => {
+    const token = await tokenFor('parallel');
+    await Promise.all([1, 2, 3].map(() => request(token, 'GET', '/me')));
+    const { body } = await request(token, 'GET', '/me');
+    assert.equal(body.teams.length, 1);
+    assert.equal(body.teams[0].role, 'admin');
+});
+
+test('numbers tasks within a project and finds them by short ID', async () => {
+    const ann = await person('numbers');
+    const project = await addProject(ann, 'Website');
+    await addTask(ann, project, { name: 'One' });
+    const second = await addTask(ann, project, { name: 'Two', status: 'inprogress' });
+    assert.equal(second.key, `${project.key}-2`);
+    assert.equal(second.status, 'inprogress');
+    assert.equal((await ann.call('GET', `/tasks/${second.key.toLowerCase()}`)).body.name, 'Two');
+});
+
+test('partial updates leave other fields alone and reject bad values', async () => {
+    const ann = await person('partial');
+    const task = await addTask(ann, await addProject(ann, 'Partial'), { name: 'Keep me', priority: 'high' });
+    const updated = (await ann.call('PUT', `/tasks/${task._id}`, { position: 1.5 })).body;
+    assert.deepEqual([updated.name, updated.priority, updated.position], ['Keep me', 'high', 1.5]);
+    assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { status: 'nope' })).status, 400);
+    assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { position: 'first' })).status, 400);
+});
+
+test('statuses can be renamed, reordered, added and removed without losing tasks', async () => {
+    const ann = await person('statuses');
+    const { statuses } = (await ann.call('GET', '/me')).body.teams[0];
+    assert.deepEqual(statuses.map((s) => s.name), ['Backlog', 'To do', 'In progress', 'In review', 'Done']);
+
+    const project = await addProject(ann, 'Flow');
+    const task = await addTask(ann, project, { name: 'Default status' });
+    const inReview = await addTask(ann, project, { name: 'Review me', status: 'review' });
+    assert.equal(task.status, 'todo');
+
+    const save = (list, moves) => ann.call('PUT', `/teams/${ann.team}/statuses`, { statuses: list, moves });
+    const [backlog, todo, active, review, done] = statuses;
+    const changed = [{ ...todo, name: 'Next' }, backlog, active, { name: 'Testing', category: 'active' }, done];
+
+    // "In review" is gone but still has a task
+    assert.equal((await save(changed)).status, 400);
+    assert.equal((await save(changed, { review: 'nowhere' })).status, 400);
+    const saved = await save(changed, { review: 'inprogress' });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.body.statuses.map((s) => s.name), ['Next', 'Backlog', 'In progress', 'Testing', 'Done']);
+    assert.equal(saved.body.statuses[0].key, 'todo');
+    assert.equal((await ann.call('GET', `/tasks/${inReview._id}`)).body.status, 'inprogress');
+
+    const testing = saved.body.statuses[3].key;
+    assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { status: testing })).body.status, testing);
+    assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { status: 'review' })).status, 400);
+
+    const invalid = [
+        [], [todo], [done], [todo, { ...active, name: 'to DO' }, done], [{ ...todo, name: ' ' }, done],
+        [{ ...todo, category: 'x' }, done], 'text', Array.from({ length: 13 }, (_, i) => ({ name: `S${i}`, category: i ? 'todo' : 'done' })),
+    ];
+    for (const list of invalid) assert.equal((await save(list)).status, 400, JSON.stringify(list));
+});
+
+test('hides everything in a team from people outside it', async () => {
+    const ann = await person('owner');
+    const eve = await person('outsider');
+    const project = await addProject(ann, 'Private');
+    const task = await addTask(ann, project, { name: 'Secret' });
+
+    const attempts = [
+        ['GET', `/projects/${project._id}`], ['PUT', `/projects/${project._id}`, { name: 'x' }], ['DELETE', `/projects/${project._id}`],
+        ['GET', `/tasks/${task.key}`], ['GET', `/tasks/${task._id}`], ['PUT', `/tasks/${task._id}`, { name: 'x' }], ['DELETE', `/tasks/${task._id}`],
+        ['GET', `/teams/${ann.team}`], ['PUT', `/teams/${ann.team}`, { name: 'x' }], ['DELETE', `/teams/${ann.team}`],
+        ['PUT', `/teams/${ann.team}/statuses`, { statuses: [] }], ['POST', `/teams/${ann.team}/invite`], ['DELETE', `/teams/${ann.team}/members/${ann.id}`],
+    ];
+    for (const attempt of attempts) assert.equal((await eve.call(...attempt)).status, 404, attempt.slice(0, 2).join(' '));
+
+    for (const path of ['/tasks/all-tasks', `/tasks/all-tasks?team=${ann.team}`, `/tasks/project/${project._id}`, '/projects', '/projects?team[$ne]=x']) {
+        assert.deepEqual((await eve.call('GET', path)).body, [], path);
+    }
+
+    const own = await addTask(eve, await addProject(eve, 'Own'), { name: 'Mine' });
+    assert.equal((await eve.call('POST', '/tasks', { name: 'x', project: project._id })).status, 400);
+    assert.equal((await eve.call('POST', '/projects', { name: 'x', team: ann.team })).status, 400);
+    assert.equal((await eve.call('PUT', `/tasks/${own._id}`, { project: project._id })).status, 400);
+    assert.equal((await ann.call('PUT', `/tasks/${task._id}`, { assignee: eve.id })).status, 400);
+});
+
+test('invited members can work but not administer', async () => {
+    const ann = await person('admin');
+    const bob = await person('member');
+    const project = await addProject(ann, 'Shared');
+
+    assert.equal((await bob.call('POST', '/invites/wrong/accept')).status, 404);
+    assert.equal((await join(ann, bob)).body.role, 'member');
+    await join(ann, bob); // Joining twice changes nothing
+    assert.equal((await ann.call('GET', `/teams/${ann.team}`)).body.members.length, 2);
+
+    assert.equal((await bob.call('PUT', `/projects/${project._id}`, { name: 'Renamed' })).body.name, 'Renamed');
+    const forbidden = [
+        ['DELETE', `/projects/${project._id}`], ['DELETE', `/teams/${ann.team}`], ['PUT', `/teams/${ann.team}`, { name: 'x' }],
+        ['POST', `/teams/${ann.team}/invite`], ['PUT', `/teams/${ann.team}/members/${bob.id}`, { role: 'admin' }],
+        ['DELETE', `/teams/${ann.team}/members/${ann.id}`], ['PUT', `/teams/${ann.team}/statuses`, { statuses: [] }],
+    ];
+    for (const attempt of forbidden) assert.equal((await bob.call(...attempt)).status, 403, attempt.slice(0, 2).join(' '));
+});
+
+test('removing a member unassigns their tasks, and the last admin must stay', async () => {
+    const ann = await person('remover');
+    const bob = await person('removed');
+    await join(ann, bob);
+    const task = await addTask(ann, await addProject(ann, 'Handover'), { name: 'Job', assignee: bob.id });
+    assert.equal((await bob.call('GET', `/tasks/mine?team=${ann.team}`)).body.length, 1);
+
+    assert.equal((await ann.call('DELETE', `/teams/${ann.team}/members/${ann.id}`)).status, 400);
+    assert.equal((await ann.call('PUT', `/teams/${ann.team}/members/${ann.id}`, { role: 'member' })).status, 400);
+    assert.equal((await ann.call('DELETE', `/teams/${ann.team}/members/${bob.id}`)).status, 200);
+    assert.equal((await ann.call('GET', `/tasks/${task._id}`)).body.assignee, null);
+    assert.equal((await bob.call('GET', `/tasks/${task._id}`)).status, 404);
+});
+
+test('deleting a project or team deletes what is inside it, and nothing else', async () => {
+    const Task = mongoose.model('Task');
+    const Project = mongoose.model('Project');
+    const ann = await person('deleter');
+    const kept = await person('bystander');
+    const keptTask = await addTask(kept, await addProject(kept, 'Kept'), { name: 'Kept' });
+
+    const first = await addProject(ann, 'First');
+    const second = await addProject(ann, 'Second');
+    await addTask(ann, first, { name: 'a' });
+    await addTask(ann, second, { name: 'b' });
+
+    assert.equal((await ann.call('DELETE', `/projects/${first._id}`)).status, 200);
+    assert.equal(await Task.countDocuments({ project: first._id }), 0);
+    assert.equal(await Task.countDocuments({ project: second._id }), 1);
+
+    assert.equal((await ann.call('DELETE', `/teams/${ann.team}`)).status, 200);
+    assert.equal(await Task.countDocuments({ project: second._id }), 0);
+    assert.equal(await Project.countDocuments({ team: ann.team }), 0);
+    assert.deepEqual((await ann.call('GET', '/me')).body.teams, []);
+    assert.equal((await kept.call('GET', `/tasks/${keptTask._id}`)).status, 200);
+});

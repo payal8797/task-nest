@@ -20,22 +20,32 @@ export const Person = ({ person }) => {
     );
 };
 
-// A ring that fills as the work moves along
-export const StatusIcon = ({ status }) => (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ flex: 'none' }}>
-        {status === 'done' ? (
-            <>
+// A ring that fills as the work moves along: dashed when unplanned, empty when not started,
+// fuller with each later "in progress" status, and ticked when finished.
+// status and statuses are the team's own status objects
+export const StatusIcon = ({ status, statuses }) => {
+    if (status.category === 'done') {
+        return (
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ flex: 'none' }}>
                 <circle cx="8" cy="8" r="7" fill="#0f6b6b" />
                 <path d="m5 8.2 2.2 2.2L11.2 6" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-            </>
-        ) : (
-            <>
-                <circle cx="8" cy="8" r="6" fill="none" strokeWidth="1.8" stroke={status === 'inprogress' ? '#b87514' : '#7f9394'} />
-                {status === 'inprogress' && <path d="M8 4.5a3.5 3.5 0 0 1 0 7Z" fill="#b87514" />}
-            </>
-        )}
-    </svg>
-);
+            </svg>
+        );
+    }
+    const active = statuses.filter((s) => s.category === 'active');
+    const filled = status.category === 'active' ? (active.indexOf(status) + 1) / (active.length + 1) : 0;
+    const color = filled ? '#b87514' : '#7f9394';
+    const pie = 2 * Math.PI * 1.9; // Outline of a thick circle, drawn part of the way round
+    return (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ flex: 'none' }}>
+            <circle cx="8" cy="8" r="6" fill="none" strokeWidth="1.8" stroke={color} strokeDasharray={status.category === 'backlog' ? '2 2.19' : undefined} />
+            {filled > 0 && (
+                <circle cx="8" cy="8" r="1.9" fill="none" stroke={color} strokeWidth="3.8"
+                    strokeDasharray={`${filled * pie} ${pie}`} transform="rotate(-90 8 8)" />
+            )}
+        </svg>
+    );
+};
 
 // Signal bars. Only high priority is coloured, so it stands out.
 export const Priority = ({ value, showLabel = value === 'high' }) => {

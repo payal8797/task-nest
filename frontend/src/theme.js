@@ -15,6 +15,7 @@ export const theme = {
         fontFamily: "'Geist Variable', system-ui, sans-serif",
     },
     components: {
+        Select: { optionSelectedBg: '#d9eeec', optionActiveBg: '#f1f5f5' },
         Button: { primaryShadow: 'none', defaultShadow: 'none', dangerShadow: 'none' },
         Form: { verticalLabelPadding: '0 0 4px' },
     },

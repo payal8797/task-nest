@@ -1,13 +1,11 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Routes, Route } from 'react-router-dom';
 import { ConfigProvider, Result } from 'antd';
 import { theme } from './theme';
 import { AppProvider, useApp } from './context/AppContext';
 import MainLayout from './components/Layout';
-import Today from './pages/Today';
-import Upcoming from './pages/Upcoming';
+import { TeamDataProvider } from './context/TeamData';
 import ProjectDetails from './pages/ProjectDetails';
-import Backlog from './pages/Backlog';
 import TaskView from './pages/TaskView';
 import TaskDetails from './pages/TaskDetails';
 import TeamSettings from './pages/TeamSettings';
@@ -25,10 +23,11 @@ const Pages = () => {
             <Route path="/invite/:token" element={<AcceptInvite />} />
             {team ? (
                 <>
-                    <Route path="/" element={<Today />} />
-                    <Route path="/today" element={<Today />} />
-                    <Route path="/upcoming" element={<Upcoming />} />
-                    <Route path="/backlog" element={<Backlog />} />
+                    <Route path="/" element={<Navigate to="/my-tasks" replace />} />
+                    {/* Pages that became filters; kept so old bookmarks work */}
+                    <Route path="/today" element={<Navigate to="/all-tasks?due=today" replace />} />
+                    <Route path="/upcoming" element={<Navigate to="/all-tasks?due=week" replace />} />
+                    <Route path="/backlog" element={<Navigate to="/all-tasks?due=overdue" replace />} />
                     <Route path="/my-tasks" element={<TaskView view="mine" heading="My tasks" description="Assigned to you in this team." />} />
                     <Route path="/all-tasks" element={<TaskView view="all-tasks" heading="All tasks" description="Every task in this team." />} />
                     <Route path="/project/:id" element={<ProjectDetails />} />
@@ -48,9 +47,11 @@ function App() {
         <ConfigProvider theme={theme}>
             <AppProvider>
                 <Router>
-                    <MainLayout>
-                        <Pages />
-                    </MainLayout>
+                    <TeamDataProvider>
+                        <MainLayout>
+                            <Pages />
+                        </MainLayout>
+                    </TeamDataProvider>
                 </Router>
             </AppProvider>
         </ConfigProvider>

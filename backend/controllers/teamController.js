@@ -5,9 +5,16 @@ const Task = require('../models/Task');
 const handleError = require('../utils/handleError');
 const { findTeam, isAdmin } = require('../utils/access');
 
+const { parseStatuses } = require('../utils/statuses');
+
 const INVITE_DAYS = 7;
 
-const summary = (team, userId) => ({ _id: team._id, name: team.name, role: team.roleOf(userId) });
+const summary = (team, userId) => ({
+    _id: team._id,
+    name: team.name,
+    role: team.roleOf(userId),
+    statuses: team.statuses,
+});
 
 // Loads req.team from :id for members of that team
 const loadTeam = (req, res, next) => {
@@ -62,6 +69,54 @@ const renameTeam = async (req, res) => {
         req.team.name = req.body.name;
         await req.team.save();
         res.json(summary(req.team, req.user._id));
+    } catch (err) {
+        handleError(res, err);
+    }
+};
+
+// Replaces the team's list of statuses. When one is removed, "moves" says where its tasks
+// go: { removedKey: remainingKey }
+// @route   PUT /api/teams/:id/statuses
+const updateStatuses = async (req, res) => {
+    try {
+        const { team } = req;
+        const { statuses, problem } = parseStatuses(req.body.statuses, team.statuses);
+        if (problem) return res.status(400).json({ message: problem });
+
+        const moves = req.body.moves || {};
+        const kept = team.statuses.map((s) => s.key).filter((key) => statuses.some((s) => s.key === key));
+        const removed = team.statuses.filter((s) => !kept.includes(s.key));
+        const projectIds = await Project.distinct('_id', { team: team._id });
+        const tasksIn = (key) => ({ project: { $in: projectIds }, status: key });
+
+        for (const { key, name } of removed) {
+            if (!kept.includes(moves[key]) && (await Task.exists(tasksIn(key)))) {
+                return res.status(400).json({ message: `Choose where the tasks in "${name}" should go` });
+            }
+        }
+        // Tasks move first, so a failure can't leave them in a status that no longer exists
+        for (const { key } of removed) {
+            if (kept.includes(moves[key])) await Task.updateMany(tasksIn(key), { status: moves[key] });
+        }
+
+        team.statuses = statuses;
+        await team.save();
+        res.json(summary(team, req.user._id));
+    } catch (err) {
+        handleError(res, err);
+    }
+};
+
+// Deletes the team with all of its projects and tasks
+// @route   DELETE /api/teams/:id
+const deleteTeam = async (req, res) => {
+    try {
+        // The team goes last: if this fails midway, it is still there to retry
+        const projectIds = await Project.distinct('_id', { team: req.team._id });
+        await Task.deleteMany({ project: { $in: projectIds } });
+        await Project.deleteMany({ team: req.team._id });
+        await Team.deleteOne({ _id: req.team._id });
+        res.json({ message: 'Team deleted' });
     } catch (err) {
         handleError(res, err);
     }
@@ -158,6 +213,6 @@ const removeMember = async (req, res) => {
 };
 
 module.exports = {
-    loadTeam, requireAdmin, getMe, createTeam, getTeam, renameTeam,
+    loadTeam, requireAdmin, getMe, createTeam, getTeam, renameTeam, updateStatuses, deleteTeam,
     createInvite, getInvite, acceptInvite, updateMemberRole, removeMember,
 };

@@ -13,6 +13,7 @@ const Team = require('../models/Team');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
 const { generateProjectKey, nextTaskKey } = require('../utils/keys');
+const { DEFAULT_STATUSES } = require('../utils/statuses');
 
 dotenv.config({ path: ['.env.local', '.env'].map((f) => path.join(__dirname, '..', f)) });
 
@@ -28,13 +29,13 @@ const MY_PROJECTS = [
             ['Agree on the sitemap', 'done', 'high', -20, 'me', 'Final version signed off by marketing.'],
             ['Pick typefaces and colours', 'done', 'medium', -14, 'lena', ''],
             ['Write homepage copy', 'inprogress', 'high', 0, 'me', 'Headline, three benefits and a customer quote. Keep it under 150 words.'],
-            ['Design the pricing page', 'inprogress', 'medium', 2, 'lena', 'Show monthly and yearly prices with a toggle.'],
+            ['Design the pricing page', 'review', 'medium', 2, 'lena', 'Show monthly and yearly prices with a toggle.'],
             ['Build the responsive navigation', 'todo', 'high', 4, 'omar', 'Collapses to a menu button below 768px.'],
             ['Compress hero images', 'todo', 'low', 9, null, ''],
             ['Set up redirects from old URLs', 'todo', 'high', -3, 'ravi', 'Export the top 200 pages from analytics first.'],
             ['Check colour contrast', 'todo', 'medium', 12, 'maya', 'All text should meet WCAG AA.'],
-            ['Plan launch announcement', 'todo', 'low', 30, 'me', ''],
-            ['Collect ideas for the blog', 'todo', 'low', null, null, 'No deadline. Add ideas as they come up.'],
+            ['Plan launch announcement', 'backlog', 'low', 30, 'me', ''],
+            ['Collect ideas for the blog', 'backlog', 'low', null, null, 'No deadline. Add ideas as they come up.'],
         ],
     },
     {
@@ -46,7 +47,7 @@ const MY_PROJECTS = [
             ['Add offline mode', 'inprogress', 'high', 6, 'omar', 'Queue changes locally and sync when the connection returns.'],
             ['Send push notifications', 'todo', 'medium', 14, 'ravi', 'Due today and newly assigned tasks.'],
             ['Test on small screens', 'todo', 'medium', 0, 'maya', ''],
-            ['Write the app store description', 'todo', 'low', 21, 'lena', ''],
+            ['Write the app store description', 'backlog', 'low', 21, 'lena', ''],
             ['Fix slow start on older phones', 'inprogress', 'high', -2, 'me', 'Takes about 6 seconds on a 2019 device. Aim for under 2.'],
             ['Submit for app review', 'todo', 'high', 45, 'me', ''],
         ],
@@ -55,7 +56,7 @@ const MY_PROJECTS = [
         name: 'Bug Fixes', icon: 'BugOutlined', fav: false,
         description: 'Problems reported by customers.',
         tasks: [
-            ['Export fails for files over 10 MB', 'inprogress', 'high', -1, 'ravi', 'Works at 9 MB and times out at 11 MB.'],
+            ['Export fails for files over 10 MB', 'review', 'high', -1, 'ravi', 'Works at 9 MB and times out at 11 MB.'],
             ['Wrong date shown in some time zones', 'todo', 'high', 0, 'me', 'Reported by users west of UTC.'],
             ['Typo on the billing page', 'done', 'low', -5, 'maya', ''],
             ['Search ignores accented letters', 'todo', 'medium', 3, 'omar', 'Searching "cafe" should also find "café".'],
@@ -70,7 +71,7 @@ const MY_PROJECTS = [
             ['Send a date poll', 'done', 'medium', -8, 'maya', ''],
             ['Book the venue', 'todo', 'high', 1, 'me', 'Needs space for 12 and good wifi.'],
             ['Collect dietary needs', 'todo', 'medium', 10, 'maya', ''],
-            ['Plan the agenda', 'todo', 'low', 60, 'lena', ''],
+            ['Plan the agenda', 'backlog', 'low', 60, 'lena', ''],
         ],
     },
     { name: 'Empty Project', icon: 'FolderOutlined', fav: false, description: 'Nothing here yet, to test empty boards.', tasks: [] },
@@ -132,6 +133,13 @@ const findMe = async (email) => {
     );
 };
 
+// Uses the status with this default key, or the closest one if the team changed its statuses
+const statusFor = (team, key) => {
+    const { category } = DEFAULT_STATUSES.find((s) => s.key === key);
+    const { statuses } = team;
+    return (statuses.find((s) => s.key === key) || statuses.find((s) => s.category === category) || statuses[0]).key;
+};
+
 const addProjects = async (projects, team, people) => {
     let count = 0;
     for (const { tasks, ...fields } of projects) {
@@ -143,7 +151,8 @@ const addProjects = async (projects, team, people) => {
         await flagAsDemo(project);
         for (const [name, status, priority, due, assignee, description] of tasks) {
             await Task.create({
-                name, status, priority, description,
+                name, priority, description,
+                status: statusFor(team, status),
                 dueDate: due === null ? undefined : daysFromNow(due),
                 assignee: assignee ? people[assignee] : null,
                 createdBy: count % 3 ? people.me : people.maya,

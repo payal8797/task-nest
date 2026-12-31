@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button, Input, Modal, Select, Space, Spin, Typography, message } from 'antd';
-import { createInvite, fetchTeam, removeMember, renameTeam, updateMemberRole } from '../api/teamAPI';
+import { createInvite, deleteTeam, fetchTeam, removeMember, renameTeam, updateMemberRole } from '../api/teamAPI';
+import { useNavigate } from 'react-router-dom';
+import StatusEditor from '../components/StatusEditor';
 import { Person } from '../components/bits';
 import { useApp } from '../context/AppContext';
 
@@ -10,6 +12,8 @@ const TeamSettings = () => {
     const { user, team, refresh } = useApp();
     const [details, setDetails] = useState(null);
     const [name, setName] = useState('');
+    const [confirmText, setConfirmText] = useState(null); // null: delete dialog closed
+    const navigate = useNavigate();
     const [inviteLink, setInviteLink] = useState(null);
 
     const load = useCallback(async () => {
@@ -68,6 +72,18 @@ const TeamSettings = () => {
         });
     };
 
+    const handleDelete = async () => {
+        try {
+            await deleteTeam(team._id);
+            setConfirmText(null);
+            navigate('/my-tasks');
+            await refresh();
+            message.success('Team deleted');
+        } catch (error) {
+            message.error(error.message);
+        }
+    };
+
     if (!details) return <Spin style={{ display: 'block', marginTop: 48 }} />;
     const isAdmin = details.role === 'admin';
 
@@ -117,6 +133,15 @@ const TeamSettings = () => {
 
             {isAdmin && (
                 <section>
+                    <h2>Statuses</h2>
+                    <p>These are the columns on every board in this team. The type tells TaskNest what a status means: finished tasks, for example, are never overdue.</p>
+                    {/* The key starts the editor afresh after a save */}
+                    <StatusEditor key={team._id + JSON.stringify(team.statuses)} teamId={team._id} statuses={team.statuses} onSaved={refresh} />
+                </section>
+            )}
+
+            {isAdmin && (
+                <section>
                     <h2>Team name</h2>
                     <Space.Compact style={{ width: '100%', maxWidth: 420, marginTop: 8 }}>
                         <Input aria-label="Team name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -127,6 +152,28 @@ const TeamSettings = () => {
                     </Space.Compact>
                 </section>
             )}
+
+            {isAdmin && (
+                <section>
+                    <h2>Delete team</h2>
+                    <p>Deletes the team and all of its projects and tasks, for everyone. This cannot be undone.</p>
+                    <Button danger onClick={() => setConfirmText('')}>Delete team</Button>
+                </section>
+            )}
+
+            <Modal
+                title={`Delete ${details.name}?`}
+                open={confirmText !== null}
+                onCancel={() => setConfirmText(null)}
+                onOk={handleDelete}
+                okText="Delete everything"
+                okButtonProps={{ danger: true, disabled: confirmText?.trim() !== details.name }}
+            >
+                <p style={{ marginBottom: 12 }}>
+                    All of its projects and tasks will be deleted. To confirm, type <strong>{details.name}</strong>
+                </p>
+                <Input aria-label="Team name to confirm" value={confirmText ?? ''} onChange={(e) => setConfirmText(e.target.value)} />
+            </Modal>
         </div>
     );
 };
