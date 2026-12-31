@@ -2,6 +2,7 @@ const dotenv = require('dotenv');
 const connectDB = require('./config/db');
 const app = require('./app');
 const { backfillKeys } = require('./utils/keys');
+const backfillStatusDates = require('./utils/backfillStatusDates');
 
 // Load environment variables. .env.local is not in git, so secrets belong there
 dotenv.config({ path: ['.env.local', '.env'] });
@@ -20,6 +21,7 @@ const PORT = process.env.PORT || 5001;
 const start = async () => {
     await connectDB();
     await backfillKeys();
+    await backfillStatusDates();
     app.listen(PORT, () => {
         console.log(`Server running on http://localhost:${PORT}`);
     });

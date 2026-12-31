@@ -116,11 +116,13 @@ const updateStatuses = async (req, res) => {
             }
         }
         // Tasks move first, so a failure can't leave them in a status that no longer exists
-        for (const { key, name } of removed) {
+        for (const { key, name, category } of removed) {
             if (!kept.includes(moves[key])) continue;
             const taskIds = await Task.distinct('_id', tasksIn(key));
-            await Task.updateMany({ _id: { $in: taskIds } }, { status: moves[key] });
             const target = statuses.find((s) => s.key === moves[key]);
+            // Between two finished statuses, say, they were finished when they were
+            const isSameKind = target.category === category;
+            await Task.updateMany({ _id: { $in: taskIds } }, { status: moves[key], ...(!isSameKind && { statusChangedAt: new Date() }) });
             await recordForAll(taskIds, req.user._id, 'status', name, target.name);
         }
 

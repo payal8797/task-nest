@@ -19,7 +19,7 @@ const Egg = ({ x, y, rotate, fill }) => (
     </g>
 );
 
-// Login page picture: three eggs in a nest
+// Three eggs in a nest, for the login and home pages and empty lists
 export const NestPicture = () => (
     <svg className="eggs" viewBox="0 0 420 250" aria-hidden="true">
         <Egg x={128} y={108} rotate={-16} fill="#5fb5b0" />

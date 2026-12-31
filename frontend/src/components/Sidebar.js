@@ -14,6 +14,7 @@ import useIsDesktop from './useIsDesktop';
 import ProjectModal from './ProjectModal';
 
 const PAGES = [
+    { to: '/', label: 'Home', icon: <Icons.HomeOutlined /> },
     { to: '/my-tasks', label: 'My tasks', icon: <Icons.UserOutlined /> },
     { to: '/all-tasks', label: 'All tasks', icon: <Icons.UnorderedListOutlined /> },
 ];
@@ -53,8 +54,7 @@ const Sidebar = ({ onSearch }) => {
                     message.success('Project deleted');
                     refreshProjects();
                     refreshOverdue();
-                    // Whatever is open may be showing tasks that no longer exist
-                    navigate(pathname === '/my-tasks' ? '/all-tasks' : '/my-tasks');
+                    navigate('/'); // Whatever is open may be showing tasks that no longer exist
                 } catch (error) {
                     message.error(error.message);
                 }
@@ -73,7 +73,8 @@ const Sidebar = ({ onSearch }) => {
     const handleTeamChange = (id) => {
         selectTeam(id);
         // The open project or task belongs to the previous team
-        if (/^\/(project|task)\//.test(pathname)) navigate('/my-tasks');
+        if (/^\/(project|task)\//.test(pathname)) navigate('/');
+        else navigate(pathname); // Without its filters, which name the previous team's labels and people
     };
 
     const handleCreateTeam = async () => {
@@ -104,7 +105,7 @@ const Sidebar = ({ onSearch }) => {
         <div className="sidebar">
             <div className="sidebar-top">
                 <div className="sidebar-brand">
-                    <Link to="/my-tasks" className="brand"><Logo />TaskNest</Link>
+                    <Link to="/" className="brand"><Logo />TaskNest</Link>
                     {/* On small screens the bell is in the top bar, always in view */}
                     {isDesktop && <NotificationBell placement="bottomLeft" />}
                 </div>
@@ -143,14 +144,12 @@ const Sidebar = ({ onSearch }) => {
             <nav className="sidebar-scroll" aria-label="Main">
                 {PAGES.map(({ to, label, icon }) => (
                     <div className="nav-row" key={to}>
-                        <NavLink to={to} className="nav-link">
+                        <NavLink to={to} end className="nav-link">
                             <span className="nav-icon" aria-hidden="true">{icon}</span><span className="nav-name">{label}</span>
-                            {to === '/my-tasks' && overdueCount > 0 && (
-                                <span className="nav-count" title={`${overdueCount} overdue`}>
-                                    {overdueCount}<span className="sr-only"> overdue</span>
-                                </span>
-                            )}
                         </NavLink>
+                        {to === '/my-tasks' && overdueCount > 0 && (
+                            <Link to="/my-tasks?due=overdue" className="nav-count" title="Show only these">{overdueCount} late</Link>
+                        )}
                     </div>
                 ))}
 

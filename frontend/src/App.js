@@ -6,6 +6,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import MainLayout from './components/Layout';
 import { NotificationsProvider } from './context/Notifications';
 import { TeamDataProvider } from './context/TeamData';
+import Home from './pages/Home';
 import ProjectDetails from './pages/ProjectDetails';
 import TaskView from './pages/TaskView';
 import TaskDetails from './pages/TaskDetails';
@@ -24,7 +25,7 @@ const Pages = () => {
             <Route path="/invite/:token" element={<AcceptInvite />} />
             {team ? (
                 <>
-                    <Route path="/" element={<Navigate to="/my-tasks" replace />} />
+                    <Route path="/" element={<Home />} />
                     {/* Pages that became filters; kept so old bookmarks work */}
                     <Route path="/today" element={<Navigate to="/all-tasks?due=today" replace />} />
                     <Route path="/upcoming" element={<Navigate to="/all-tasks?due=week" replace />} />

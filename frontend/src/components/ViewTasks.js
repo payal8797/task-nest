@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Button, Dropdown, Input, Modal, Select, Spin, message } from 'antd';
-import { CheckSquareOutlined, CommentOutlined, EditOutlined, MoreOutlined, PaperClipOutlined, PlusOutlined, RetweetOutlined, FilterOutlined, StopOutlined } from '@ant-design/icons';
+import { Button, Dropdown, Modal, Spin, message } from 'antd';
+import { CheckSquareOutlined, CommentOutlined, EditOutlined, MoreOutlined, PaperClipOutlined, PlusOutlined, RetweetOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { deleteTask, updateTask } from '../api/taskAPI';
@@ -8,13 +8,13 @@ import { fetchTeam } from '../api/teamAPI';
 import { useApp } from '../context/AppContext';
 import { useTeamData } from '../context/TeamData';
 import AddTaskModal from './AddTaskModal';
+import BoardFilters from './BoardFilters';
 import { Label, Person, Priority, StatusIcon } from './bits';
-import { DUE_FILTERS, SORTS, UNASSIGNED, matches, positionBetween } from './boardLogic';
+import { DUE_FILTERS, SORTS, UNASSIGNED, isOldNews, matches, positionBetween } from './boardLogic';
 import { announceNext, describeRepeat } from './repeat';
-import { PRIORITIES, deleteWarning, describeDue, memberOptions, withStatus } from './taskOptions';
+import { PRIORITIES, deleteWarning, describeDue, withStatus } from './taskOptions';
 
 const SORT_STORAGE_KEY = 'tasknest.sort';
-const NO_FILTERS = { text: '', status: undefined, priority: undefined, assignee: undefined, label: undefined };
 
 const EMPTY_TEXT = {
     backlog: 'Ideas and unplanned work go here',
@@ -65,10 +65,10 @@ const TaskCard = ({ task, statuses, labels, showProject, dragging, dropHere, onM
             </div>
             <h3><Link to={url} draggable={false}>{task.name}</Link></h3>
             {task.parent && <p className="part-of">Part of {task.parent.name}</p>}
-            {task.description && <p className="excerpt">{task.description}</p>}
             {ownLabels.length > 0 && <div className="labels">{ownLabels.map((l) => <Label key={l.key} label={l} />)}</div>}
             <div className="task-card-meta">
-                <Priority value={task.priority} />
+                {/* Low is what tasks start with, so it says little */}
+                {task.priority !== 'low' && <Priority value={task.priority} />}
                 {due && (
                     <time className={`due due-${due.tone}`} dateTime={task.dueDate} title={dayjs(task.dueDate).format('dddd D MMMM YYYY')}>
                         {due.text}
@@ -97,7 +97,7 @@ const TaskCard = ({ task, statuses, labels, showProject, dragging, dropHere, onM
                         <PaperClipOutlined aria-hidden="true" /> {task.fileCount}<span className="sr-only"> files</span>
                     </span>
                 )}
-                <Person person={task.assignee} />
+                {task.assignee && <Person person={task.assignee} />}
             </div>
         </article>
     );
@@ -109,7 +109,8 @@ const TaskCard = ({ task, statuses, labels, showProject, dragging, dropHere, onM
 const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, onlyMine = false }) => {
     const [tasks, setTasks] = useState(null);
     const [members, setMembers] = useState([]);
-    const [filters, setFilters] = useState(NO_FILTERS);
+    const [text, setText] = useState('');
+    const [showOlder, setShowOlder] = useState({}); // { statusKey: true }
     const [sort, setSort] = useState(() => {
         const saved = localStorage.getItem(SORT_STORAGE_KEY);
         return SORTS[saved] ? saved : 'due';
@@ -119,11 +120,30 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
     const team = teams.find((t) => t._id === teamId);
     const { statuses, labels } = team;
     const { projects, refreshOverdue } = useTeamData();
-    // The due filter lives in the address, so "overdue" can be linked to and bookmarked
+    // Filters live in the address, so a filtered board can be linked to and bookmarked.
+    // One that no longer means anything, such as a deleted label, is ignored.
     const [searchParams, setSearchParams] = useSearchParams();
-    const due = DUE_FILTERS.find((f) => f.value === searchParams.get('due'))?.value;
-    const setDue = (value) => setSearchParams(value ? { due: value } : {}, { replace: true });
-    const activeFilters = { ...filters, due };
+    const fromAddress = (name, isValid) => {
+        const value = searchParams.get(name);
+        return value && isValid(value) ? value : undefined;
+    };
+    const filters = {
+        text,
+        due: fromAddress('due', (value) => DUE_FILTERS.some((f) => f.value === value)),
+        status: fromAddress('status', (value) => statuses.some((s) => s.key === value)),
+        priority: fromAddress('priority', (value) => PRIORITIES.some((p) => p.value === value)),
+        label: fromAddress('label', (value) => labels.some((l) => l.key === value)),
+        // Members take a moment to load
+        assignee: fromAddress('assignee', (value) => !onlyMine && (value === UNASSIGNED || !members.length || members.some((m) => m._id === value))),
+        blocked: fromAddress('blocked', (value) => value === 'yes'),
+    };
+    const setFilter = (name, value) => {
+        if (name === 'text') return setText(value);
+        const next = new URLSearchParams(searchParams);
+        if (value) next.set(name, value);
+        else next.delete(name);
+        setSearchParams(next, { replace: true });
+    };
     const manual = sort === 'manual';
     const [dragged, setDragged] = useState(null);
     const [dropTarget, setDropTarget] = useState(null);
@@ -145,7 +165,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
     useEffect(() => {
         let current = true;
         setMembers([]);
-        setFilters(NO_FILTERS);
+        setText('');
         if (teamId) {
             fetchTeam(teamId)
                 .then((team) => current && setMembers(team.members))
@@ -154,14 +174,12 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
         return () => { current = false; };
     }, [teamId]);
 
-    const setFilter = (name) => (value) => setFilters((prev) => ({ ...prev, [name]: value }));
-
     const patchTask = (id, changes) =>
         setTasks((prev) => prev && prev.map((t) => (t._id === id ? { ...t, ...changes } : t)));
 
     const clearFilters = () => {
-        setFilters(NO_FILTERS);
-        setDue(undefined);
+        setText('');
+        setSearchParams({}, { replace: true });
     };
 
     const handleSortChange = (value) => {
@@ -173,7 +191,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
     const moveTask = async (task, status, position) => {
         const changes = { status, ...(position !== undefined && { position }) };
         if (task.status === status && position === undefined) return;
-        patchTask(task._id, changes);
+        patchTask(task._id, { ...changes, ...(status !== task.status && { statusChangedAt: new Date().toISOString() }) });
         const moveNumber = ++lastMove.current;
         try {
             const { next } = await updateTask(task._id, changes);
@@ -183,11 +201,11 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
             if (next || task.parent || tasks.some((t) => t.blockedBy?.includes(task._id))) {
                 load().then((result) => moveNumber === lastMove.current && setTasks(result)).catch(() => {});
             }
-            if (!matches(withStatus({ ...task, ...changes }, statuses), activeFilters)) {
+            if (!matches(withStatus({ ...task, ...changes }, statuses), filters)) {
                 message.success(`Moved to ${statuses.find((s) => s.key === status).name}, hidden by your filters`);
             }
         } catch (error) {
-            patchTask(task._id, { status: task.status, position: task.position });
+            patchTask(task._id, { status: task.status, position: task.position, statusChangedAt: task.statusChangedAt });
             message.error(error.message);
         }
     };
@@ -241,10 +259,10 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
 
     const visible = (tasks || [])
         .map((t) => withStatus(t, statuses))
-        .filter((t) => matches(t, activeFilters))
+        .filter((t) => matches(t, filters))
         .sort(SORTS[sort].compare);
     const canAdd = Boolean(projectId || projects.length);
-    const filtering = Object.values(activeFilters).some(Boolean);
+    const filtering = Object.values(filters).some(Boolean);
     const columns = statuses.filter((s) => !filters.status || s.key === filters.status);
 
     return (
@@ -263,42 +281,18 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
                 </Button>
             </header>
 
-            <div className="filters">
-                <Input
-                    allowClear
-                    prefix={<FilterOutlined />}
-                    placeholder="Filter tasks"
-                    aria-label="Filter tasks"
-                    value={filters.text}
-                    onChange={(e) => setFilter('text')(e.target.value)}
-                    style={{ width: 200 }}
-                />
-                <Select allowClear placeholder="Any due date" aria-label="Filter by due date" style={{ width: 140 }}
-                    options={DUE_FILTERS.map(({ value, label }) => ({ value, label }))} value={due} onChange={setDue} />
-                <Select allowClear placeholder="Any status" aria-label="Filter by status" style={{ width: 130 }}
-                    options={statuses.map((s) => ({ value: s.key, label: s.name }))} value={filters.status} onChange={setFilter('status')} />
-                <Select allowClear placeholder="Any priority" aria-label="Filter by priority" style={{ width: 130 }}
-                    options={PRIORITIES} value={filters.priority} onChange={setFilter('priority')} />
-                {labels.length > 0 && (
-                    <Select allowClear showSearch optionFilterProp="label" placeholder="Any label" aria-label="Filter by label" style={{ width: 120 }}
-                        options={labels.map((l) => ({ value: l.key, label: l.name }))} value={filters.label} onChange={setFilter('label')} />
-                )}
-                {!onlyMine && (
-                    <Select allowClear placeholder="Anyone" aria-label="Filter by assignee" style={{ width: 140 }}
-                        options={[{ value: UNASSIGNED, label: 'Unassigned' }, ...memberOptions(members)]}
-                        value={filters.assignee} onChange={setFilter('assignee')} />
-                )}
-                <Select aria-label="Sort by" style={{ width: 160 }} value={sort} onChange={handleSortChange}
-                    options={Object.entries(SORTS).map(([value, s]) => ({ value, label: `Sort: ${s.label}` }))} />
-                {filtering && <Button type="link" onClick={clearFilters}>Clear filters</Button>}
-            </div>
+            <BoardFilters filters={filters} onChange={setFilter} onClear={clearFilters} statuses={statuses} labels={labels}
+                members={members} onlyMine={onlyMine} sort={sort} onSort={handleSortChange} />
 
             {!tasks ? (
                 <Spin style={{ display: 'block', marginTop: 48 }} />
             ) : (
                 <div className="board">
                     {columns.map((status) => {
-                        const group = visible.filter((t) => t.status === status.key);
+                        const all = visible.filter((t) => t.status === status.key);
+                        // A filter means someone is looking for something, so it searches older ones too
+                        const older = filtering ? 0 : all.filter(isOldNews).length;
+                        const group = older && !showOlder[status.key] ? all.filter((t) => !isOldNews(t)) : all;
                         return (
                             <section
                                 key={status.key}
@@ -322,7 +316,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
                                 <div className="column-top">
                                     <h2 className="column-heading">
                                         <StatusIcon status={status} statuses={statuses} />
-                                        {status.name} <span>{group.length}</span>
+                                        {status.name} <span>{all.length}</span>
                                     </h2>
                                     <Button type="text" size="small" icon={<PlusOutlined />} disabled={!canAdd}
                                         aria-label={`Add task to ${status.name}`}
@@ -357,7 +351,13 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onEdit, only
                                     {manual && dropTarget?.status === status.key && !dropTarget.beforeId && group.length > 0 && (
                                         <div className="drop-end" />
                                     )}
-                                    {!group.length && (
+                                    {older > 0 && (
+                                        <Button type="link" size="small" block
+                                            onClick={() => setShowOlder((prev) => ({ ...prev, [status.key]: !prev[status.key] }))}>
+                                            {showOlder[status.key] ? 'Hide older' : `Show ${older} older`}
+                                        </Button>
+                                    )}
+                                    {!all.length && (
                                         <p className="column-empty">
                                             {filtering ? 'No tasks match these filters' : EMPTY_TEXT[status.category]}
                                         </p>

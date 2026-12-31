@@ -46,7 +46,7 @@ const MainLayout = ({ children }) => {
                 {!isDesktop && (
                     <header className="topbar">
                         <Button type="text" icon={<MenuOutlined />} aria-label="Open menu" onClick={() => setMenuOpen(true)} />
-                        <Link to="/my-tasks" className="brand"><Logo size={24} />TaskNest</Link>
+                        <Link to="/" className="brand"><Logo size={24} />TaskNest</Link>
                         <Button className="topbar-search" type="text" icon={<SearchOutlined />} aria-label="Search" onClick={openSearch} />
                         <NotificationBell placement="bottomRight" />
                         <Drawer placement="left" width={280} open={menuOpen} onClose={() => setMenuOpen(false)} closable={false} styles={{ body: { padding: 0 } }}>

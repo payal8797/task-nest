@@ -89,7 +89,7 @@ const TeamSettings = () => {
         try {
             await deleteTeam(team._id);
             setConfirmText(null);
-            navigate('/my-tasks');
+            navigate('/');
             await refresh();
             message.success('Team deleted');
         } catch (error) {
@@ -153,7 +153,7 @@ const TeamSettings = () => {
             {isAdmin && (
                 <section>
                     <h2>Statuses</h2>
-                    <p>These are the columns on every board in this team. The type tells TaskNest what a status means: finished tasks, for example, are never overdue.</p>
+                    <p>These are the columns on every board in this team. Type a name in the group it belongs to. Tasks in a finished status are never late.</p>
                     {/* The key starts the editor afresh after a save */}
                     <StatusEditor key={team._id + JSON.stringify(team.statuses)} teamId={team._id} statuses={team.statuses} onSaved={refresh} />
                 </section>

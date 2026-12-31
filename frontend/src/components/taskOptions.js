@@ -5,9 +5,9 @@ export const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 // What a status means to the app; teams choose the names. Same list as the server's.
 export const CATEGORIES = [
     { value: 'backlog', label: 'Not planned' },
-    { value: 'todo', label: 'Not started' },
+    { value: 'todo', label: 'Not started', hint: 'New tasks begin here' },
     { value: 'active', label: 'In progress' },
-    { value: 'done', label: 'Finished' },
+    { value: 'done', label: 'Finished', hint: 'Never counted as late' },
 ];
 
 // Where new tasks start

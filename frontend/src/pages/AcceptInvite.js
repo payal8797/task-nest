@@ -22,7 +22,7 @@ const AcceptInvite = () => {
             const team = await acceptInvite(token);
             await refresh();
             selectTeam(team._id);
-            navigate('/my-tasks');
+            navigate('/');
         } catch (err) {
             setJoining(false);
             message.error(err.message);

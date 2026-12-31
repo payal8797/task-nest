@@ -29,12 +29,14 @@
 - Admins invite people with a link, manage roles and delete projects.  
 
 ### 🗓️ **Task Views**  
+- **Home**: Your late, due and started tasks, and how each project is going.  
 - **Search** (⌘K or Ctrl K) finds tasks and projects in all of your teams.  
 - Every view is a drag-and-drop board with search, filters and sorting.  
 - Each task has its own page and a short ID such as `WEBS-42`.  
-- **My Tasks**: Everything assigned to you, with a count of what's overdue.  
+- **My Tasks**: Everything assigned to you, with a count of what's late.  
 - **All Tasks**: Everything in the team.  
-- Filter any board by due date: overdue, today, next 7 days or no date.  
+- Filter any board by due date, status, priority, label, assignee or blocked. The filters are in the address, so you can bookmark them.  
+- Tasks finished more than two weeks ago are tucked away under "Show older".  
 - Sort by **Manual** to arrange cards by hand.  
 
 ---

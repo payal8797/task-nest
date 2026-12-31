@@ -54,6 +54,7 @@ const LabelSelect = ({ id, team, value = [], onChange }) => {
                     </span>
                 ) : null;
             }}
+            dropdownRender={(menu) => <>{menu}<p className="label-note">Shared by all projects in this team</p></>}
             notFoundContent="Type a name to create a label"
         />
     );

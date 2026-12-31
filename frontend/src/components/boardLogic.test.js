@@ -1,5 +1,5 @@
 import dayjs from 'dayjs';
-import { SORTS, isOverdue, matches, positionBetween } from './boardLogic';
+import { SORTS, groupForHome, isOldNews, isOverdue, matches, positionBetween } from './boardLogic';
 import { describeDue, withStatus } from './taskOptions';
 
 const dueIn = (days, fields) => ({
@@ -59,4 +59,27 @@ test('a status is finished by its type, not its name', () => {
     expect(withStatus({ status: 'c' }, statuses).done).toBe(true);
     expect(withStatus({ status: 'a' }, statuses).done).toBe(false);
     expect(withStatus({ status: 'removed' }, statuses)).toMatchObject({ status: 'b', done: false });
+});
+
+test('blocked filter leaves out finished tasks', () => {
+    expect(matches({ name: 'a', blocked: true }, { blocked: 'yes' })).toBe(true);
+    expect(matches({ name: 'a', blocked: true, done: true }, { blocked: 'yes' })).toBe(false);
+    expect(matches({ name: 'a', blocked: false }, { blocked: 'yes' })).toBe(false);
+});
+
+test('only tasks finished a while ago leave the board', () => {
+    const changed = (days, done) => ({ done, statusChangedAt: dayjs().subtract(days, 'day').toISOString() });
+    expect([changed(13, true), changed(15, true), changed(15, false)].map(isOldNews)).toEqual([false, true, false]);
+});
+
+test('home groups: each task once, most pressing first, nothing finished', () => {
+    const task = (name, days, fields) => ({ ...(days === null ? {} : dueIn(days)), name, ...fields });
+    const tasks = [
+        task('week', 3), task('started', null, { active: true }), task('late', -1, { active: true }), task('today', 0),
+        task('done', -1, { done: true }), task('far', 30), task('someday', null),
+    ];
+    const groups = groupForHome(tasks, (t) => Boolean(t.active));
+    expect(groups.map((g) => [g.title, ...g.tasks.map((t) => t.name)])).toEqual([
+        ['Late', 'late'], ['Due today', 'today'], ['In progress', 'started'], ['Coming up', 'week'],
+    ]);
 });

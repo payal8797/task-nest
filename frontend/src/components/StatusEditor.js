@@ -8,10 +8,14 @@ import { CATEGORIES } from './taskOptions';
 const MAX_STATUSES = 12; // Same limit as the server
 
 let nextRowId = 0;
+const rank = (status) => CATEGORIES.findIndex((c) => c.value === status.category);
+const inGroups = (statuses) => [...statuses].sort((a, b) => rank(a) - rank(b));
 const toRow = (status) => ({ ...status, rowId: status.key || `new-${nextRowId++}` });
 
-// Edits a team's board columns. Nothing changes until it is saved.
-const StatusEditor = ({ teamId, statuses, onSaved }) => {
+// Edits a team's board columns, grouped by what they mean. Rows stay in the order of the groups.
+// Nothing changes until it is saved.
+const StatusEditor = ({ teamId, statuses: saved, onSaved }) => {
+    const statuses = inGroups(saved);
     const [rows, setRows] = useState(() => statuses.map(toRow));
     const [moves, setMoves] = useState({}); // { removedKey: key its tasks go to }
     const [saving, setSaving] = useState(false);
@@ -27,12 +31,19 @@ const StatusEditor = ({ teamId, statuses, onSaved }) => {
         !== JSON.stringify(statuses.map(({ key, name, category }) => [key, name, category]));
 
     const edit = (rowId, changes) => setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...changes } : r)));
+    // Past the edge of its group, a status moves into the next group
     const move = (index, by) =>
         setRows((prev) => {
             const next = [...prev];
-            [next[index], next[index + by]] = [next[index + by], next[index]];
+            const row = next[index];
+            if (next[index + by]?.category === row.category) {
+                [next[index], next[index + by]] = [next[index + by], row];
+            } else {
+                next[index] = { ...row, category: CATEGORIES[rank(row) + by].value };
+            }
             return next;
         });
+    const add = (category) => setRows((prev) => inGroups([...prev, { ...toRow({ name: '', category }), isNew: true }]));
 
     const reset = () => {
         setRows(statuses.map(toRow));
@@ -57,24 +68,33 @@ const StatusEditor = ({ teamId, statuses, onSaved }) => {
 
     return (
         <div className="status-editor">
-            <ol>
-                {rows.map((row, index) => (
-                    <li key={row.rowId}>
-                        <StatusIcon status={row} statuses={rows} />
-                        <Input aria-label={`Name of status ${index + 1}`} maxLength={30} placeholder="Status name" value={row.name}
-                            onChange={(e) => edit(row.rowId, { name: e.target.value })} />
-                        <Select aria-label={`Type of status ${index + 1}`} value={row.category} options={CATEGORIES}
-                            onChange={(category) => edit(row.rowId, { category })} />
-                        <span className="status-actions">
-                            <Button type="text" icon={<ArrowUpOutlined />} aria-label={`Move ${row.name} up`} disabled={index === 0} onClick={() => move(index, -1)} />
-                            <Button type="text" icon={<ArrowDownOutlined />} aria-label={`Move ${row.name} down`} disabled={index === rows.length - 1} onClick={() => move(index, 1)} />
-                            <Button type="text" danger icon={<DeleteOutlined />} aria-label={`Remove ${row.name}`}
-                                disabled={Boolean(row.key) && kept.length === 1}
-                                onClick={() => setRows((prev) => prev.filter((r) => r.rowId !== row.rowId))} />
-                        </span>
-                    </li>
-                ))}
-            </ol>
+            {CATEGORIES.map((category) => (
+                <div key={category.value} className="status-group" role="group" aria-label={category.label}>
+                    <h3>{category.label} {category.hint && <small>{category.hint}</small>}</h3>
+                    <ol>
+                        {rows.map((row, index) => row.category === category.value && (
+                            <li key={row.rowId}>
+                                <StatusIcon status={row} statuses={rows} />
+                                <Input aria-label={`Name of status ${index + 1}`} maxLength={30} placeholder="Status name" value={row.name}
+                                    autoFocus={row.isNew} onChange={(e) => edit(row.rowId, { name: e.target.value })} />
+                                <span className="status-actions">
+                                    <Button type="text" icon={<ArrowUpOutlined />} aria-label={`Move ${row.name} up`}
+                                        disabled={index === 0 && rank(row) === 0} onClick={() => move(index, -1)} />
+                                    <Button type="text" icon={<ArrowDownOutlined />} aria-label={`Move ${row.name} down`}
+                                        disabled={index === rows.length - 1 && rank(row) === CATEGORIES.length - 1} onClick={() => move(index, 1)} />
+                                    <Button type="text" danger icon={<DeleteOutlined />} aria-label={`Remove ${row.name}`}
+                                        disabled={Boolean(row.key) && kept.length === 1}
+                                        onClick={() => setRows((prev) => prev.filter((r) => r.rowId !== row.rowId))} />
+                                </span>
+                            </li>
+                        ))}
+                    </ol>
+                    <Button type="link" size="small" icon={<PlusOutlined />} disabled={rows.length >= MAX_STATUSES}
+                        aria-label={`Add status to ${category.label}`} onClick={() => add(category.value)}>
+                        Add status
+                    </Button>
+                </div>
+            ))}
             {removed.map((status) => (
                 <div key={status.key} className="status-moves">
                     Move tasks from <strong>{status.name}</strong> to
@@ -86,18 +106,12 @@ const StatusEditor = ({ teamId, statuses, onSaved }) => {
                     />
                 </div>
             ))}
-            <div className="status-footer">
-                <Button icon={<PlusOutlined />} disabled={rows.length >= MAX_STATUSES}
-                    onClick={() => setRows((prev) => [...prev, toRow({ name: '', category: 'active' })])}>
-                    Add status
-                </Button>
-                {changed && (
-                    <>
-                        <Button type="primary" loading={saving} onClick={handleSave}>Save statuses</Button>
-                        <Button type="text" onClick={reset}>Undo changes</Button>
-                    </>
-                )}
-            </div>
+            {changed && (
+                <div className="status-footer">
+                    <Button type="primary" loading={saving} disabled={rows.some((row) => !row.name.trim())} onClick={handleSave}>Save statuses</Button>
+                    <Button type="text" onClick={reset}>Undo changes</Button>
+                </div>
+            )}
         </div>
     );
 };

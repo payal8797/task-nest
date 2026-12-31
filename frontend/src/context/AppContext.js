@@ -63,7 +63,11 @@ export const AppProvider = ({ children }) => {
     if (!me) return <Spin size="large" style={{ display: 'block', marginTop: '30vh' }} />;
 
     const team = me.teams.find((t) => t._id === teamId) || me.teams[0] || null;
-    const logout = () => supabase.auth.signOut({ scope: 'local' });
+    // The login page starts from a clean address, so the next person doesn't land on this page
+    const logout = async () => {
+        await supabase.auth.signOut({ scope: 'local' });
+        window.history.replaceState(null, '', '/');
+    };
 
     return (
         <AppContext.Provider value={{ user: me.user, teams: me.teams, team, selectTeam, refresh, logout }}>

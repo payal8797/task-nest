@@ -193,6 +193,26 @@ test('statuses can be renamed, reordered, added and removed without losing tasks
     for (const list of invalid) assert.equal((await save(list)).status, 400, JSON.stringify(list));
 });
 
+test('remembers when a task got its status, also for older tasks', async () => {
+    const Task = mongoose.model('Task');
+    const ann = await person('dated');
+    const project = await addProject(ann, 'Dates');
+    const [task, other] = [await addTask(ann, project, { name: 'T' }), await addTask(ann, project, { name: 'U' })];
+    const at = async (id) => (await ann.call('GET', `/tasks/${id}`)).body.statusChangedAt;
+    const first = await at(task._id);
+    assert.ok(first);
+    await ann.call('PUT', `/tasks/${task._id}`, { name: 'Renamed' });
+    assert.equal(await at(task._id), first);
+    await ann.call('PUT', `/tasks/${task._id}`, { status: 'done' });
+    const finished = await at(task._id);
+    assert.ok(finished > first);
+
+    await Task.collection.updateMany({ project: new mongoose.Types.ObjectId(project._id) }, { $unset: { statusChangedAt: '' } });
+    await require('../utils/backfillStatusDates')();
+    assert.ok(Math.abs(new Date(await at(task._id)) - new Date(finished)) < 1000); // From the history
+    assert.equal(await at(other._id), other.createdAt);
+});
+
 test('hides everything in a team from people outside it', async () => {
     const ann = await person('owner');
     const eve = await person('outsider');

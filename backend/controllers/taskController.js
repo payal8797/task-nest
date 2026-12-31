@@ -254,6 +254,7 @@ const updateTask = async (req, res) => {
         }
 
         const mayRepeat = task.isModified('status') || task.isModified('repeat');
+        if (task.isModified('status')) task.statusChangedAt = new Date();
         await task.save();
         const team = await teamOf(req, task.project);
         if (!team._id.equals(teamBefore._id)) {

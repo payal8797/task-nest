@@ -37,6 +37,10 @@ const TaskSchema = new mongoose.Schema({
     status: {
         type: String, // The key of one of the team's statuses
     },
+    statusChangedAt: {
+        type: Date,
+        default: Date.now,
+    },
     project: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Project',
