@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Dropdown, Input, Modal, Select, Spin, message } from 'antd';
-import { MoreOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { CommentOutlined, MoreOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { deleteTask, updateTask } from '../api/taskAPI';
@@ -69,6 +69,11 @@ const TaskCard = ({ task, statuses, showProject, dragging, dropHere, onMove, onM
                     <time className={`due due-${due.tone}`} dateTime={task.dueDate} title={dayjs(task.dueDate).format('dddd D MMMM YYYY')}>
                         {due.text}
                     </time>
+                )}
+                {task.commentCount > 0 && (
+                    <span className="comment-count" title={`${task.commentCount} ${task.commentCount === 1 ? 'comment' : 'comments'}`}>
+                        <CommentOutlined aria-hidden="true" /> {task.commentCount}<span className="sr-only"> comments</span>
+                    </span>
                 )}
                 <Person person={task.assignee} />
             </div>
@@ -187,7 +192,7 @@ const ViewTasks = ({ heading, description, load, teamId, projectId, onlyMine = f
     const confirmDelete = (task) =>
         Modal.confirm({
             title: `Delete "${task.name}"?`,
-            content: 'This cannot be undone.',
+            content: 'Its comments and images will be deleted too. This cannot be undone.',
             okText: 'Delete task',
             okButtonProps: { danger: true },
             onOk: async () => {

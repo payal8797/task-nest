@@ -1,36 +1,109 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Button, Form, Modal, Result, Space, Spin, message } from 'antd';
-import { DeleteOutlined, LinkOutlined } from '@ant-design/icons';
+import { Button, Input, Modal, Result, Space, Spin, message } from 'antd';
+import { DeleteOutlined, EditOutlined, LinkOutlined } from '@ant-design/icons';
+import { fetchTimeline } from '../api/discussionAPI';
 import { deleteTask, fetchTask, updateTask } from '../api/taskAPI';
 import { fetchTeam } from '../api/teamAPI';
+import { RichEditor, RichView, textToDoc } from '../components/RichText';
+import TaskProperties from '../components/TaskProperties';
+import Timeline from '../components/Timeline';
+import { withStatus } from '../components/taskOptions';
 import { useApp } from '../context/AppContext';
 import { useTeamData } from '../context/TeamData';
-import TaskFields, { toFormValues, toTaskData } from '../components/TaskFields';
-import { formatDate, withStatus } from '../components/taskOptions';
+
+// The task's name, edited in place. Saves on Enter or when you click away; Escape undoes.
+const TaskName = ({ name, onSave }) => {
+    const [value, setValue] = useState(name);
+    useEffect(() => setValue(name), [name]);
+
+    return (
+        <Input.TextArea
+            className="task-title"
+            aria-label="Name"
+            variant="borderless"
+            autoSize
+            value={value}
+            onChange={(e) => setValue(e.target.value.replace(/\n/g, ' '))}
+            onKeyDown={(e) => {
+                if (e.key === 'Escape') setValue(name);
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.target.blur();
+                }
+            }}
+            onBlur={() => {
+                const trimmed = value.trim();
+                if (!trimmed) setValue(name);
+                else if (trimmed !== name) onSave(trimmed);
+            }}
+        />
+    );
+};
+
+const Description = ({ task, members, onSave }) => {
+    const [editing, setEditing] = useState(false);
+    const hasDescription = Boolean(task.description || task.descriptionDoc?.content?.some((node) => node.type === 'image'));
+    const [plainDoc, setPlainDoc] = useState(() => textToDoc(task.description));
+    useEffect(() => setPlainDoc(textToDoc(task.description)), [task.description]);
+    const doc = task.descriptionDoc || plainDoc;
+
+    if (editing) {
+        return (
+            <RichEditor
+                label="Description"
+                placeholder="Describe the task. Paste or drop images here, and type @ to mention someone."
+                doc={doc}
+                members={members}
+                taskId={task._id}
+                submitLabel="Save"
+                autoFocus
+                onCancel={() => setEditing(false)}
+                onSubmit={async (descriptionDoc) => {
+                    await onSave(descriptionDoc);
+                    setEditing(false);
+                }}
+            />
+        );
+    }
+    if (!hasDescription) {
+        return (
+            <button type="button" className="add-description" onClick={() => setEditing(true)}>
+                Add a description or images
+            </button>
+        );
+    }
+    return (
+        <div className="description">
+            <RichView doc={doc} />
+            <Button size="small" icon={<EditOutlined />} onClick={() => setEditing(true)}>Edit description</Button>
+        </div>
+    );
+};
 
 const TaskDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
-    const { teams } = useApp();
+    const { user, teams } = useApp();
     const { refreshOverdue } = useTeamData();
     const [task, setTask] = useState(null);
+    const [timeline, setTimeline] = useState({ comments: [], activity: [] });
     const [members, setMembers] = useState([]);
     const [error, setError] = useState(null);
-    const [dirty, setDirty] = useState(false);
-    const [saving, setSaving] = useState(false);
+    const lastSave = useRef(0);
+    const taskId = task?._id;
 
     useEffect(() => {
         let current = true;
         setTask(null);
         setError(null);
-        setDirty(false);
         (async () => {
             try {
                 const details = await fetchTask(id);
-                const team = await fetchTeam(details.project.team);
+                const [team, history] = await Promise.all([fetchTeam(details.project.team), fetchTimeline(details._id)]);
                 if (!current) return;
                 setMembers(team.members);
+                setTimeline(history);
                 setTask(details);
             } catch (err) {
                 if (current) setError(err.message);
@@ -39,17 +112,38 @@ const TaskDetails = () => {
         return () => { current = false; };
     }, [id]);
 
-    const handleSave = async (values) => {
-        setSaving(true);
+    const reloadTimeline = useCallback(async () => {
+        const history = await fetchTimeline(taskId);
+        setTimeline(history);
+    }, [taskId]);
+
+    // Pick up teammates' comments when coming back to this tab
+    useEffect(() => {
+        if (!taskId) return undefined;
+        const refresh = () => reloadTimeline().catch(() => {}); // Tried again next time
+        window.addEventListener('focus', refresh);
+        return () => window.removeEventListener('focus', refresh);
+    }, [taskId, reloadTimeline]);
+
+    // Throws if the server refuses, so an editor can stay open
+    const save = async (changes) => {
+        const saveNumber = ++lastSave.current;
+        const saved = await updateTask(taskId, changes);
+        if (saveNumber === lastSave.current) setTask(saved); // Otherwise a newer change is on its way
+        refreshOverdue();
+        reloadTimeline().catch(() => {}); // The change itself is saved
+    };
+
+    // Shows the change right away, and puts it back if the server refuses.
+    // shown: how the change looks on the task, where that differs from what is sent
+    const saveNow = async (changes, shown = changes) => {
+        const previous = Object.fromEntries(Object.keys(shown).map((field) => [field, task[field]]));
+        setTask((prev) => ({ ...prev, ...shown }));
         try {
-            setTask(await updateTask(task._id, toTaskData(values)));
-            setDirty(false);
-            refreshOverdue();
-            message.success('Changes saved');
+            await save(changes);
         } catch (err) {
+            setTask((prev) => ({ ...prev, ...previous }));
             message.error(err.message);
-        } finally {
-            setSaving(false);
         }
     };
 
@@ -65,7 +159,7 @@ const TaskDetails = () => {
     const confirmDelete = () =>
         Modal.confirm({
             title: `Delete "${task.name}"?`,
-            content: 'This cannot be undone.',
+            content: 'Its comments and images will be deleted too. This cannot be undone.',
             okText: 'Delete task',
             okButtonProps: { danger: true },
             onOk: async () => {
@@ -82,32 +176,26 @@ const TaskDetails = () => {
     if (error) return <Result status="warning" title={error} />;
     if (!task) return <Spin style={{ display: 'block', marginTop: 48 }} />;
 
-    const { statuses } = teams.find((t) => t._id === task.project.team);
+    const { statuses, role } = teams.find((t) => t._id === task.project.team);
     return (
-        <div className="task-page">
+        <div className="task-page" key={task._id}>
             <div className="task-page-bar">
                 <span className="where">
-                    {task.key} in <Link to={`/project/${task.project._id}`}>{task.project.name}</Link>
+                    <Link to={`/project/${task.project._id}`}>{task.project.name}</Link> / {task.key}
                 </span>
                 <Space>
-                    <Button icon={<LinkOutlined />} onClick={copyLink}>Copy link</Button>
+                    <Button type="text" icon={<LinkOutlined />} onClick={copyLink}>Copy link</Button>
                     <Button type="text" danger icon={<DeleteOutlined />} onClick={confirmDelete}>Delete</Button>
                 </Space>
             </div>
-            <Form
-                key={task._id}
-                layout="vertical"
-                requiredMark={false}
-                initialValues={toFormValues(withStatus(task, statuses))}
-                onFinish={handleSave}
-                onValuesChange={() => setDirty(true)}
-            >
-                <TaskFields members={members} statuses={statuses} />
-                <div className="task-page-footer">
-                    <Button type="primary" htmlType="submit" disabled={!dirty} loading={saving}>Save changes</Button>
-                    <span>Created {task.createdBy && `by ${task.createdBy.name} `}on {formatDate(task.createdAt)}</span>
+            <div className="task-page-body">
+                <div className="task-page-head">
+                    <TaskName name={task.name} onSave={(name) => saveNow({ name })} />
+                    <Description task={task} members={members} onSave={(descriptionDoc) => save({ descriptionDoc })} />
                 </div>
-            </Form>
+                <TaskProperties task={withStatus(task, statuses)} statuses={statuses} members={members} onChange={saveNow} />
+                <Timeline task={task} timeline={timeline} user={user} isAdmin={role === 'admin'} members={members} onChange={reloadTimeline} />
+            </div>
         </div>
     );
 };

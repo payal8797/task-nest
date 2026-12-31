@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const Team = require('../models/Team');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
+const deleteTasks = require('../utils/deleteTasks');
 const handleError = require('../utils/handleError');
 const { findTeam, isAdmin } = require('../utils/access');
 
@@ -113,7 +114,7 @@ const deleteTeam = async (req, res) => {
     try {
         // The team goes last: if this fails midway, it is still there to retry
         const projectIds = await Project.distinct('_id', { team: req.team._id });
-        await Task.deleteMany({ project: { $in: projectIds } });
+        await deleteTasks({ project: { $in: projectIds } });
         await Project.deleteMany({ team: req.team._id });
         await Team.deleteOne({ _id: req.team._id });
         res.json({ message: 'Team deleted' });

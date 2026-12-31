@@ -200,6 +200,108 @@ test('removing a member unassigns their tasks, and the last admin must stay', as
     assert.equal((await bob.call('GET', `/tasks/${task._id}`)).status, 404);
 });
 
+const doc = (...content) => ({ type: 'doc', content: [{ type: 'paragraph', content }] });
+const text = (value) => ({ type: 'text', text: value });
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+const upload = async (name, taskId, data, contentType = 'image/png') => {
+    const response = await fetch(`${urlOf(apiServer)}/api/tasks/${taskId}/images`, {
+        method: 'POST',
+        headers: { 'content-type': contentType, authorization: `Bearer ${await tokenFor(name)}` },
+        body: data,
+    });
+    return { status: response.status, body: await response.json() };
+};
+const download = async (name, imageId) =>
+    fetch(`${urlOf(apiServer)}/api/images/${imageId}`, { headers: { authorization: `Bearer ${await tokenFor(name)}` } });
+
+test('rich descriptions keep a plain text copy for search', async () => {
+    const ann = await person('writer');
+    const task = await addTask(ann, await addProject(ann, 'Rich'), { name: 'Doc', description: 'plain' });
+    const descriptionDoc = doc(text('Hello '), { type: 'mention', attrs: { id: ann.id, label: 'Ann' } });
+    const update = (body) => ann.call('PUT', `/tasks/${task._id}`, body);
+
+    const updated = (await update({ descriptionDoc })).body;
+    assert.equal(updated.description, 'Hello @Ann');
+    assert.deepEqual(updated.descriptionDoc, descriptionDoc);
+    assert.equal((await update({ priority: 'high' })).body.description, 'Hello @Ann');
+
+    let deep = text('x');
+    for (let i = 0; i < 60; i++) deep = { type: 'blockquote', content: [deep] };
+    for (const bad of ['text', { type: 'x' }, doc(deep), doc(text('x'.repeat(200001)))]) {
+        assert.equal((await update({ descriptionDoc: bad })).status, 400);
+    }
+    assert.equal((await update({ description: 'plain again' })).body.descriptionDoc, undefined);
+});
+
+test('records who changed what, in words', async () => {
+    const ann = await person('historian');
+    const task = await addTask(ann, await addProject(ann, 'History'), { name: 'Old' });
+    const update = (body) => ann.call('PUT', `/tasks/${task._id}`, body);
+    await update({ status: 'review', assignee: ann.id });
+    await update({ status: 'review', position: 5 }); // Nothing worth recording
+    await update({ name: 'New', assignee: null, descriptionDoc: doc(text('Hi')) });
+
+    const { activity } = (await ann.call('GET', `/tasks/${task._id}/timeline`)).body;
+    const changes = activity.map((a) => [a.actor.name, a.field, a.from, a.to].join('|')).sort();
+    assert.deepEqual(changes, [
+        'historian|assignee|historian|', 'historian|assignee||historian', 'historian|description||',
+        'historian|name|Old|New', 'historian|status|To do|In review',
+    ]);
+});
+
+test('comments: authors edit, authors and admins delete, outsiders see nothing', async () => {
+    const [ann, bob, eve] = [await person('c-admin'), await person('c-member'), await person('c-outsider')];
+    await join(ann, bob);
+    const task = await addTask(ann, await addProject(ann, 'Talk'), { name: 'Talk' });
+    const path = `/tasks/${task._id}/comments`;
+
+    const mention = (who) => ({ type: 'mention', attrs: { id: who.id, label: 'x' } });
+    const first = (await ann.call('POST', path, { body: doc(text('Hi '), mention(bob), mention(eve)) })).body;
+    assert.deepEqual(first.mentions, [bob.id]); // Eve isn't in the team
+    const second = (await bob.call('POST', path, { body: doc(text('Hello')) })).body;
+    assert.equal((await ann.call('POST', path, { body: doc(text('  ')) })).status, 400);
+    assert.equal((await ann.call('POST', path, {})).status, 400);
+
+    assert.equal((await ann.call('GET', `/tasks/all-tasks?team=${ann.team}`)).body[0].commentCount, 2);
+    assert.equal((await ann.call('PUT', `/comments/${second._id}`, { body: doc(text('x')) })).status, 403);
+    assert.equal((await bob.call('DELETE', `/comments/${first._id}`)).status, 403);
+    assert.ok((await bob.call('PUT', `/comments/${second._id}`, { body: doc(text('Edited')) })).body.editedAt);
+
+    for (const attempt of [
+        ['GET', `/tasks/${task._id}/timeline`], ['POST', path, { body: doc(text('x')) }],
+        ['PUT', `/comments/${first._id}`, { body: doc(text('x')) }], ['DELETE', `/comments/${first._id}`],
+    ]) assert.equal((await eve.call(...attempt)).status, 404, attempt[0]);
+
+    assert.equal((await ann.call('DELETE', `/comments/${second._id}`)).status, 200);
+    assert.equal((await ann.call('GET', `/tasks/${task._id}/timeline`)).body.comments.length, 1);
+});
+
+test('images: real images only, private to the team, deleted with the task', async () => {
+    const ann = await person('i-owner');
+    await person('i-outsider');
+    const task = await addTask(ann, await addProject(ann, 'Pictures'), { name: 'Pic' });
+
+    const image = await upload('i-owner', task._id, PNG);
+    assert.equal(image.status, 201);
+    const response = await download('i-owner', image.body._id);
+    assert.equal(response.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), PNG);
+
+    assert.equal((await upload('i-owner', task._id, Buffer.from('<svg onload="x()"/>'), 'image/svg+xml')).status, 400);
+    assert.equal((await upload('i-owner', task._id, Buffer.from('<script>'))).status, 400);
+    assert.equal((await upload('i-owner', task._id, Buffer.concat([PNG, Buffer.alloc(5.1 * 1024 * 1024)]))).status, 413);
+    assert.equal((await upload('i-outsider', task._id, PNG)).status, 404);
+    assert.equal((await download('i-outsider', image.body._id)).status, 404);
+
+    await ann.call('POST', `/tasks/${task._id}/comments`, { body: doc(text('x')) });
+    await ann.call('PUT', `/tasks/${task._id}`, { name: 'Renamed' });
+    await ann.call('DELETE', `/tasks/${task._id}`);
+    for (const name of ['Attachment', 'Comment', 'Activity']) {
+        assert.equal(await mongoose.model(name).countDocuments({ task: task._id }), 0, name);
+    }
+});
+
 test('deleting a project or team deletes what is inside it, and nothing else', async () => {
     const Task = mongoose.model('Task');
     const Project = mongoose.model('Project');

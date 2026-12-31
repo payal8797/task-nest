@@ -1,5 +1,5 @@
 const Project = require('../models/Project');
-const Task = require('../models/Task');
+const deleteTasks = require('../utils/deleteTasks');
 const handleError = require('../utils/handleError');
 const { generateProjectKey } = require('../utils/keys');
 const { findTeam, isAdmin, teamIdsInScope, findProject } = require('../utils/access');
@@ -78,7 +78,7 @@ const deleteProject = async (req, res) => {
         }
 
         // Tasks go first: if this fails midway, the project is still there to retry
-        await Task.deleteMany({ project: project._id });
+        await deleteTasks({ project: project._id });
         await project.deleteOne();
         res.json({ message: 'Project deleted successfully' });
     } catch (error) {

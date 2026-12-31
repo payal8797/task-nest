@@ -12,6 +12,7 @@ const User = require('../models/User');
 const Team = require('../models/Team');
 const Project = require('../models/Project');
 const Task = require('../models/Task');
+const deleteTasks = require('../utils/deleteTasks');
 const { generateProjectKey, nextTaskKey } = require('../utils/keys');
 const { DEFAULT_STATUSES } = require('../utils/statuses');
 
@@ -109,7 +110,7 @@ const clean = async () => {
     const teams = await demoIds(Team);
     const people = await User.distinct('_id', { supabaseId: DEMO_ID });
 
-    await Task.deleteMany({ project: { $in: projects } });
+    await deleteTasks({ project: { $in: projects } });
     await Project.deleteMany({ _id: { $in: projects } });
     // Your own projects and tasks stay, but can't refer to demo people any more
     await Task.updateMany({ assignee: { $in: people } }, { assignee: null });

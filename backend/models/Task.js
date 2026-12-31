@@ -16,6 +16,11 @@ const TaskSchema = new mongoose.Schema({
         type: String,
         trim: true,
     },
+    // The description with its formatting and images. "description" is the same in plain text,
+    // for cards and search. Unset on tasks that only ever had plain text.
+    descriptionDoc: {
+        type: mongoose.Schema.Types.Mixed,
+    },
     dueDate: {
         type: Date,
     },

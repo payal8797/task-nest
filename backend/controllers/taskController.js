@@ -1,6 +1,10 @@
 const Task = require('../models/Task');
 const Project = require('../models/Project');
+const Comment = require('../models/Comment');
+const deleteTasks = require('../utils/deleteTasks');
 const handleError = require('../utils/handleError');
+const { snapshot, recordChanges } = require('../utils/activity');
+const { readRichText } = require('../utils/richText');
 const { nextTaskKey } = require('../utils/keys');
 const { initialStatus } = require('../utils/statuses');
 const { findTeam, teamIdsInScope, findProject } = require('../utils/access');
@@ -19,6 +23,21 @@ const pickFields = (body) =>
         EDITABLE_FIELDS.filter((field) => body[field] !== undefined).map((field) => [field, body[field]])
     );
 
+// Applies the fields in a request to a task. Returns an error message, or null if all is well.
+const applyFields = (task, body) => {
+    const fields = pickFields(body);
+    if (body.descriptionDoc !== undefined) {
+        const content = readRichText(body.descriptionDoc);
+        if (!content) return 'This description is not valid or is too long';
+        fields.descriptionDoc = body.descriptionDoc;
+        fields.description = content.text;
+    } else if (fields.description !== undefined) {
+        fields.descriptionDoc = undefined; // Replaced by plain text
+    }
+    task.set(fields);
+    return null;
+};
+
 // Checks that the project is one the user can reach, and that the assignee and status
 // belong to its team. Fills in the status if there is none.
 // Returns an error message, or null if all is well.
@@ -34,6 +53,9 @@ const checkAgainstTeam = async (req, task) => {
     return null;
 };
 
+const teamStatuses = async (req, projectId) =>
+    findTeam(req, (await findProject(req, projectId)).team).statuses;
+
 // Finds a task in the user's teams, or null
 const findTask = async (req, filter) => {
     const task = await Task.findOne(filter);
@@ -46,8 +68,15 @@ const sendTasks = async (req, res, filter, sort = { createdAt: 1 }) => {
         const projectIds = await Project.distinct('_id', { team: { $in: teamIdsInScope(req) } });
         const tasks = await Task.find({ $and: [{ project: { $in: projectIds } }, filter] })
             .sort(sort)
-            .populate(RELATIONS);
-        res.json(tasks);
+            .select('-descriptionDoc')
+            .populate(RELATIONS)
+            .lean();
+        const counts = await Comment.aggregate([
+            { $match: { task: { $in: tasks.map((t) => t._id) } } },
+            { $group: { _id: '$task', count: { $sum: 1 } } },
+        ]);
+        const countOf = new Map(counts.map((c) => [String(c._id), c.count]));
+        res.json(tasks.map((t) => ({ ...t, commentCount: countOf.get(String(t._id)) || 0 })));
     } catch (err) {
         handleError(res, err);
     }
@@ -56,7 +85,9 @@ const sendTasks = async (req, res, filter, sort = { createdAt: 1 }) => {
 // Create a new task
 const createTask = async (req, res) => {
     try {
-        const task = new Task({ ...pickFields(req.body), createdBy: req.user._id });
+        const task = new Task({ createdBy: req.user._id });
+        const invalid = applyFields(task, req.body);
+        if (invalid) return res.status(400).json({ message: invalid });
         await task.validate(); // Before reserving an ID, so bad input doesn't use one up
 
         const problem = await checkAgainstTeam(req, task);
@@ -100,7 +131,10 @@ const updateTask = async (req, res) => {
         const task = await findTask(req, { _id: req.params.id });
         if (!task) return res.status(404).json({ message: 'Task not found' });
 
-        task.set(pickFields(req.body));
+        const before = snapshot(task);
+        const statusesBefore = await teamStatuses(req, task.project);
+        const invalid = applyFields(task, req.body);
+        if (invalid) return res.status(400).json({ message: invalid });
         await task.validate();
 
         if (['project', 'assignee', 'status'].some((field) => task.isModified(field))) {
@@ -111,6 +145,8 @@ const updateTask = async (req, res) => {
         if (task.isModified('project')) task.key = await nextTaskKey(task.project);
 
         await task.save();
+        const statusesAfter = await teamStatuses(req, task.project);
+        await recordChanges(before, task, req.user._id, statusesBefore, statusesAfter);
         res.json(await task.populate(RELATIONS));
     } catch (err) {
         handleError(res, err);
@@ -122,7 +158,7 @@ const deleteTask = async (req, res) => {
     try {
         const task = await findTask(req, { _id: req.params.id });
         if (!task) return res.status(404).json({ message: 'Task not found' });
-        await task.deleteOne();
+        await deleteTasks({ _id: task._id });
         res.json({ message: 'Task removed successfully' });
     } catch (err) {
         handleError(res, err);

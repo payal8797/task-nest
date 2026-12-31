@@ -15,6 +15,10 @@
    - **Due Date**: Set deadlines to stay organized.  
    - **Status**: Backlog, To do, In progress, In review and Done. Team admins can change these in Team settings.  
 
+### 💬 **Discussion**  
+- Descriptions and comments support formatting, @mentions and images (paste, drop or upload, up to 5 MB).  
+- Each task shows who changed what, and when.  
+
 ### 👥 **Teams**  
 - Projects belong to a team, and only its members can see them.  
 - Admins invite people with a link, manage roles and delete projects.  
